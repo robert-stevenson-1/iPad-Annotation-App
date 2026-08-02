@@ -6,21 +6,30 @@ Current state: **boxes + freehand brush masks + polygons, undo/redo, auto-save, 
 
 ## Quick start
 
-Two services, two terminal tabs:
+One script handles everything:
 
 ```bash
-# 1. Backend (from backend/)
+./run.sh        # build frontend, serve app on :8000 (iPad/PWA mode)
+./run.sh dev    # hot-reload: vite on :5173 (proxies /api) + backend on :8000
+```
+
+`./run.sh` syncs backend deps (`uv`), installs frontend deps, builds the frontend, and serves the whole app on `http://localhost:8000` — open that (or `http://<workstation-ip>:8000` on the iPad) and annotate.
+
+For active development use `./run.sh dev` and open http://localhost:5173; Vite hot-reloads on save while the backend still runs on :8000.
+
+For the iPad over LAN the backend must listen on `0.0.0.0` — both script modes already pass `--host 0.0.0.0`. The `server.host` value in `config.yaml` is not read by the uvicorn CLI.
+
+### Without the script
+
+```bash
+# Backend (from backend/)
 uv sync
 uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 
-# 2. Frontend dev server (from frontend/)
+# Frontend dev server (from frontend/)
 npm install
 npm run dev
 ```
-
-Open http://localhost:5173 (or `http://<workstation-ip>:8000` if you build the frontend and serve everything through the backend — see below).
-
-For the iPad over LAN, the backend must listen on `0.0.0.0` (the flag above). The `server.host` value in `config.yaml` is not read by the uvicorn CLI.
 
 ## Adding images (scan-only)
 
@@ -87,7 +96,8 @@ On the iPad, open `http://<workstation-ip>:8000` in Safari → Share → *Add to
 ## Project layout
 
 ```
-backend/     FastAPI app (uv) — app/{main,config,storage,schemas}.py, app/routers/, app/export/ (empty)
+run.sh       one-command build+serve (see Quick start) or `./run.sh dev`
+backend/     FastAPI app (uv) — app/{main,config,storage,schemas}.py, app/routers/, app/export/
 frontend/    Vite + Konva (npm) — src/{api,main}.ts, src/canvas/, src/input/, src/state/, src/tools/, src/ui/
 data/        gitignored user data — tiles/, annotations/, exports/, previews/
 ```

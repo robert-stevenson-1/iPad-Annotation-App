@@ -4,7 +4,10 @@ ML dataset annotator for iPad + Apple Pencil (FastAPI backend, Vite + Konva + va
 
 ## Commands
 
-Run from the package dir, not the repo root.
+Run from the package dir, not the repo root — or use `./run.sh` (repo root):
+
+- `./run.sh` — build frontend, serve the whole app on :8000 (iPad/PWA mode)
+- `./run.sh dev` — vite on :5173 (proxies `/api`) + uvicorn on :8000, hot reload
 
 Backend (Python 3.10+, `uv`):
 - `uv sync` — install deps
