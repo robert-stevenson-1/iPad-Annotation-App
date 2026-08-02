@@ -1,0 +1,23 @@
+# ML Dataset Annotator — backend config
+# Paths are resolved relative to the directory containing this file.
+
+classes:
+  - { id: 0, name: cyst,   color: "#ff3b30", hotkey: "1" }
+  - { id: 1, name: egg,    color: "#34c759", hotkey: "2" }
+  - { id: 2, name: debris, color: "#007aff", hotkey: "3" }
+
+dataset:
+  tiles_dir: ../data/tiles
+  annotations_dir: ../data/annotations
+  exports_dir: ../data/exports
+  extensions: [.png, .jpg, .jpeg, .tif, .tiff]
+
+annotator: robert
+
+server:
+  host: 0.0.0.0
+  port: 8000
+
+export:
+  split: { train: 0.8, val: 0.2, seed: 42 }
+  yolo: { variant: v8 }

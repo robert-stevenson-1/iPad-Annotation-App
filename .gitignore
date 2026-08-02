@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Data (dataset tiles/annotations/exports are user data, not source)
+data/
+
+# Editors
+.vscode/
+.idea/
+.DS_Store
