@@ -7,22 +7,21 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from .config import load_config
+from .config import Config, load_config
 from .routers import annotations, classes, export, images, progress
 from .storage import Storage
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    cfg = load_config()
-    storage = Storage(cfg)
-    storage.scan()
-    app.state.cfg = cfg
-    app.state.storage = storage
-    yield
+def create_app(config: Config | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        cfg = config or load_config()
+        storage = Storage(cfg)
+        storage.scan()
+        app.state.cfg = cfg
+        app.state.storage = storage
+        yield
 
-
-def create_app() -> FastAPI:
     app = FastAPI(title="PCN Annotator", lifespan=lifespan)
 
     app.add_middleware(
