@@ -1,37 +1,110 @@
 import Konva from 'konva'
-import { ImageRecord, api } from './api'
-import { Viewport } from './canvas/viewport'
+import { ClassDef, ImageRecord, api } from './api'
+import { CanvasCtx } from './canvas/context'
+import { renderBoxes } from './canvas/serialize'
 import { createStage } from './canvas/stage'
+import { Viewport } from './canvas/viewport'
 import { PointerRouter } from './input/pointer'
+import { Session } from './state/session'
 import { Store } from './state/store'
+import { BoxTool } from './tools/box'
+import { SelectTool } from './tools/select'
+import { ToolManager } from './tools/tool'
+import { highlightActive, renderPalette } from './ui/palette'
 
 const store = new Store()
 
 const container = document.getElementById('stage-container')!
 const listEl = document.getElementById('list')!
 const statusEl = document.getElementById('status')!
+const undoBtn = document.getElementById('undo') as HTMLButtonElement
+const redoBtn = document.getElementById('redo') as HTMLButtonElement
+const btnSelect = document.getElementById('btn-select') as HTMLButtonElement
+const btnBox = document.getElementById('btn-box') as HTMLButtonElement
 
 const stage = createStage(container)
 const viewport = new Viewport(stage)
+const ctx: CanvasCtx = {
+  viewport,
+  annotations: viewport.annotations,
+  ui: viewport.ui,
+  store,
+}
+
+const session = new Session(
+  { image_id: '', filename: '', width: 0, height: 0, status: 'pending', annotator: '', updated: null, box_count: 0, mask_count: 0 },
+  null,
+)
+const selectTool = new SelectTool(ctx, session)
+const boxTool = new BoxTool(ctx, session)
+const toolManager = new ToolManager({ select: selectTool, box: boxTool }, 'box')
 
 const router = new PointerRouter(container, {
+  penStart: (p) => toolManager.active.penStart?.(p),
+  penMove: (p, coalesced) => toolManager.active.penMove?.(p, coalesced),
+  penEnd: () => toolManager.active.penEnd?.(),
   touchChange: (touches, change) => viewport.handleTouches(touches, change),
+  // Touch on a box or a transformer anchor edits it; touch on empty canvas pans.
+  beforeTouch: (p) => {
+    const shape = viewport.layerRef.getIntersection(p)
+    if (!shape) return false
+    return shape.getParent() === ctx.annotations || shape.getParent() === selectTool.tr
+  },
 })
 void router
 
 let tileImage: Konva.Image | null = null
 
+function setStatus(text: string) {
+  statusEl.textContent = text
+}
+
+function refreshStatus() {
+  const rec = store.current
+  if (!rec) return setStatus('idle')
+  const state = session.dirty ? 'unsaved' : rec.updated ? 'saved' : 'no edits'
+  setStatus(`${rec.filename} · ${state}`)
+}
+
+function updateUndoButtons() {
+  undoBtn.disabled = !session.canUndo()
+  redoBtn.disabled = !session.canRedo()
+}
+
+function onSessionChange() {
+  renderBoxes(ctx, session.doc.boxes, wireRect)
+  refreshStatus()
+  updateUndoButtons()
+}
+
+// Konva's built-in drag moves the node; commit it to the document on dragend.
+function wireRect(rect: Konva.Rect) {
+  rect.on('dragstart', () => session.begin())
+  rect.on('dragend', () => {
+    selectTool.sync(rect)
+    session.end()
+  })
+}
+
 async function loadImage(rec: ImageRecord) {
   store.current = rec
   listEl.classList.remove('open')
-  store.doc = await api.getAnnotation(rec.image_id)
-  setStatus(rec.filename)
+  setStatus(`loading ${rec.filename}`)
+  let existing = null
+  try {
+    existing = await api.getAnnotation(rec.image_id)
+  } catch {
+    existing = null
+  }
+  session.load(rec, existing)
+  onSessionChange()
   const img = new Image()
   img.src = api.imageFileUrl(rec.image_id)
   img.onload = () => {
     tileImage?.destroy()
-    tileImage = new Konva.Image({ image: img })
+    tileImage = new Konva.Image({ image: img, listening: false })
     viewport.group.add(tileImage)
+    tileImage.moveToBottom()
     viewport.fit(img.naturalWidth, img.naturalHeight)
   }
   img.onerror = () => setStatus(`failed to load ${rec.filename}`)
@@ -44,7 +117,7 @@ function renderList() {
     row.className = 'tile-row'
     const meta = document.createElement('div')
     meta.className = 'meta'
-    meta.innerHTML = `<div>${rec.filename}</div><div class="sub">${rec.width}×${rec.height}</div>`
+    meta.innerHTML = `<div>${rec.filename}</div><div class="sub">${rec.width}×${rec.height} · ${rec.box_count} boxes</div>`
     const badge = document.createElement('span')
     badge.className = `badge ${rec.status}`
     badge.textContent = rec.status
@@ -54,12 +127,45 @@ function renderList() {
   }
 }
 
-function setStatus(text: string) {
-  statusEl.textContent = text
+function setTool(name: string) {
+  toolManager.set(name)
+  btnSelect.classList.toggle('active', name === 'select')
+  btnBox.classList.toggle('active', name === 'box')
 }
 
+function setActiveClass(classId: number) {
+  store.activeClassId = classId
+  highlightActive(store)
+  selectTool.applyClass(classId)
+}
+
+btnSelect.addEventListener('click', () => setTool('select'))
+btnBox.addEventListener('click', () => setTool('box'))
+undoBtn.addEventListener('click', () => session.undo())
+redoBtn.addEventListener('click', () => session.redo())
 document.getElementById('list-btn')!.addEventListener('click', () => {
   listEl.classList.toggle('open')
+})
+
+document.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase()
+  if (e.metaKey || e.ctrlKey) {
+    if (k === 'z') {
+      e.preventDefault()
+      e.shiftKey ? session.redo() : session.undo()
+    } else if (k === 's') {
+      e.preventDefault()
+      session.save()
+    }
+    return
+  }
+  if (k === 'v') setTool('select')
+  else if (k === 'b') setTool('box')
+  else if (k === 'delete' || k === 'backspace') selectTool.deleteSelected()
+  else {
+    const c = store.classes.find((c) => c.hotkey === k)
+    if (c) setActiveClass(c.id)
+  }
 })
 
 async function boot() {
@@ -70,7 +176,11 @@ async function boot() {
     setStatus(`API error: ${(e as Error).message}`)
     return
   }
+  renderPalette(store, (c: ClassDef) => setActiveClass(c.id))
+  highlightActive(store)
   renderList()
+  session.onChange = onSessionChange
+  session.onStatus = refreshStatus
   if (store.images.length > 0) {
     loadImage(store.images[0])
   } else {

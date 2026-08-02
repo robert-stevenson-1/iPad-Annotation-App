@@ -8,6 +8,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), h
 // computed here from raw touch points.
 export class Viewport {
   group: Konva.Group
+  annotations: Konva.Group
+  ui: Konva.Group
   private layer: Konva.Layer
   private imageW = 0
   private imageH = 0
@@ -20,7 +22,14 @@ export class Viewport {
     this.layer = new Konva.Layer()
     this.stage.add(this.layer)
     this.group = new Konva.Group({ name: 'viewport' })
+    this.annotations = new Konva.Group({ name: 'annotations' })
+    this.ui = new Konva.Group({ name: 'ui' })
     this.layer.add(this.group)
+    this.group.add(this.annotations, this.ui)
+  }
+
+  get layerRef() {
+    return this.layer
   }
 
   get width() {
@@ -29,6 +38,12 @@ export class Viewport {
 
   get height() {
     return this.stage.height()
+  }
+
+  // Convert a stage (container) coordinate into image-pixel coordinates.
+  toImage(x: number, y: number): { x: number; y: number } {
+    const s = this.group.scaleX()
+    return { x: (x - this.group.x()) / s, y: (y - this.group.y()) / s }
   }
 
   fit(imageW: number, imageH: number) {
@@ -41,6 +56,7 @@ export class Viewport {
       y: (this.height - imageH * s) / 2,
     })
     this.minScale = Math.min(0.05, s * 0.5)
+    this.layer.batchDraw()
   }
 
   handleTouches(touches: TouchPoint[], change: 'add' | 'move' | 'remove') {

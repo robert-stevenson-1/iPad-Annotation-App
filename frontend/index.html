@@ -59,8 +59,12 @@
         background: #374151; color: #e5e7eb; border: 0; border-radius: 6px;
         padding: 8px 12px; font-size: 14px; min-width: 44px; min-height: 44px;
       }
+      .toolbar button.active { outline: 2px solid #ffffff; }
       .toolbar .spacer { flex: 1; }
-      #status { font-size: 12px; color: #9ca3af; }
+      #palette { display: flex; gap: 6px; }
+      .class-btn { width: 36px; min-width: 36px !important; height: 36px; min-height: 36px !important; padding: 0 !important; border-radius: 50% !important; }
+      .class-btn.active { outline: 2px solid #ffffff; }
+      #status { font-size: 12px; color: #9ca3af; white-space: nowrap; }
     </style>
   </head>
   <body>
@@ -74,7 +78,12 @@
         <div id="list"></div>
       </main>
       <footer class="toolbar">
+        <div id="palette"></div>
         <span class="spacer"></span>
+        <button id="btn-select" title="Select (V)" class="tool-btn">Select</button>
+        <button id="btn-box" title="Box (B)" class="tool-btn active">Box</button>
+        <button id="undo" title="Undo (⌘Z)">↺</button>
+        <button id="redo" title="Redo (⌘⇧Z)">↻</button>
         <span id="status">idle</span>
       </footer>
     </div>

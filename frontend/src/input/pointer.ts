@@ -4,6 +4,8 @@ export interface RouterHandlers {
   penEnd?: () => void
   touchStart?: () => void
   touchChange?: (touches: { id: number; x: number; y: number }[], change: 'add' | 'move' | 'remove') => void
+  // Return true to consume a touch (skip pan/zoom so Konva can edit the shape).
+  beforeTouch?: (p: { x: number; y: number }) => boolean
 }
 
 export interface TouchPoint {
@@ -41,14 +43,16 @@ export class PointerRouter {
       return
     }
     if (e.pointerType === 'touch') {
-      this.touches.set(e.pointerId, this.toLocal(e))
+      const p = this.toLocal(e)
+      if (this.h.beforeTouch?.(p)) return
+      this.touches.set(e.pointerId, p)
       this.h.touchStart?.()
       this.h.touchChange?.(this.touchList(), 'add')
     }
   }
 
   private onMove(e: PointerEvent) {
-    if (e.pointerType === 'pen') {
+    if (e.pointerType === 'pen' || e.pointerType === 'mouse') {
       if (!this.penActive) return
       const coalesced = (e.getCoalescedEvents?.() ?? [e]).map((c) => this.toLocal(c))
       this.h.penMove?.(this.toLocal(e), coalesced)
@@ -61,7 +65,7 @@ export class PointerRouter {
   }
 
   private onEnd(e: PointerEvent) {
-    if (e.pointerType === 'pen') {
+    if (e.pointerType === 'pen' || e.pointerType === 'mouse') {
       this.penActive = false
       this.h.penEnd?.()
       return

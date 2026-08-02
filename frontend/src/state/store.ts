@@ -6,4 +6,5 @@ export class Store {
   images: ImageRecord[] = []
   current: ImageRecord | null = null
   doc: AnnotationDoc | null = null
+  activeClassId = 0
 }

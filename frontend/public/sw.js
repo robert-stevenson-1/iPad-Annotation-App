@@ -1,5 +1,5 @@
-const CACHE = 'pcn-shell-v1'
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
+const CACHE = 'pcn-shell-v2'
+const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -16,28 +16,49 @@ self.addEventListener('activate', (e) => {
   )
 })
 
-// ponytail: single cache-first strategy for the shell. Tile files are immutable so
-// they're safe to cache for offline re-view; all other /api is network-only to
-// avoid stale annotation data. Upgrade to granular runtime strategies if offline
-// editing (IndexedDB outbox) is added in M6.
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || url.origin !== location.origin) return
 
-  const isTileFile = /^\/api\/images\/.+\/file$/.test(url.pathname)
-  if (url.pathname.startsWith('/api/') && !isTileFile) return
+  // Never let the SW serve its own (possibly stale) code.
+  if (url.pathname === '/sw.js') return
 
-  e.respondWith(
-    caches.match(e.request).then(
-      (hit) =>
-        hit ||
-        fetch(e.request).then((resp) => {
-          if (resp.ok) {
-            const clone = resp.clone()
-            caches.open(CACHE).then((c) => c.put(e.request, clone))
-          }
-          return resp
-        }),
-    ),
-  )
+  // Tile files are immutable and cacheable for offline re-view; every other
+  // /api call stays network-only to avoid stale annotation data.
+  const isTileFile = /^\/api\/images\/.+\/file$/.test(url.pathname)
+  if (url.pathname.startsWith('/api/')) {
+    if (isTileFile) e.respondWith(cacheFirst(e.request))
+    return
+  }
+
+  // Navigation: network-first so new builds always load; cache is the offline
+  // fallback. Static assets are content-hashed, so cache-first is safe.
+  if (e.request.mode === 'navigate') {
+    e.respondWith(networkFirst(e.request))
+  } else {
+    e.respondWith(cacheFirst(e.request))
+  }
 })
+
+async function cacheFirst(req) {
+  const hit = await caches.match(req)
+  if (hit) return hit
+  return fetchAndCache(req)
+}
+
+async function networkFirst(req) {
+  try {
+    return await fetchAndCache(req)
+  } catch {
+    return (await caches.match(req)) || (await caches.match('/index.html'))
+  }
+}
+
+async function fetchAndCache(req) {
+  const resp = await fetch(req)
+  if (resp.ok) {
+    const clone = resp.clone()
+    caches.open(CACHE).then((c) => c.put(req, clone))
+  }
+  return resp
+}
