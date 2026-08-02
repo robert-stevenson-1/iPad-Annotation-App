@@ -2,7 +2,7 @@
 
 Self-hosted web app for annotating microscopy image tiles (potato cyst nematode detection) with an iPad + Apple Pencil. Draws bounding boxes and freehand masks; runs over your LAN, installed as a PWA — no App Store, no cloud.
 
-Current state: **boxes + freehand brush masks, undo/redo, auto-save**. Polygon tool and COCO/YOLO export are next.
+Current state: **boxes + freehand brush masks + polygons, undo/redo, auto-save, COCO/YOLOv8-seg export, progress dashboard**. Runs via `uv`/`npm` or docker-compose.
 
 ## Quick start
 
@@ -41,9 +41,17 @@ Open the Queue panel to pick a tile. Pen/mouse = annotate, finger = pan/pinch.
 | Box | `B` | drag corner-to-corner |
 | Brush | `D` | pressure-sensitive freehand stroke |
 | Eraser | `E` | scrub to remove points from brush strokes |
+| Polygon | `P` | tap vertices, double-tap (or tap near the first vertex) to close |
 | Class palette | `1` `2` `3` | pick active class; with a box selected it re-classes that box |
 
-`⌘Z` undo, `⌘⇧Z` redo, `⌘S` force save. Changes auto-save ~2s after you stop editing — the status bar shows `unsaved` / `saving…` / `saved`.
+`⌘Z` undo, `⌘⇧Z` redo, `⌘S` force save, `Esc` cancels an in-progress polygon. Changes auto-save ~2s after you stop editing — the status bar shows `unsaved` / `saving…` / `saved`.
+
+## Exporting
+
+Hit **Export** (or `POST /api/export`) after annotating. Writes to `data/exports/`:
+
+- `coco/annotations.json` — boxes as bbox, polygons as segmentation, brush strokes as RLE; tiles copied to `coco/images/`.
+- `yolo/` — per-tile labels in `yolo/labels/<image>.txt` (YOLOv8-seg normalized polygons), `classes.txt`, and a `data.yaml` (train/val split from `config.yaml`), tiles in `yolo/images/`.
 
 Everything is server-side: annotations live in `data/annotations/<image_id>.json`. Refreshing or switching devices loses nothing.
 
@@ -74,6 +82,7 @@ On the iPad, open `http://<workstation-ip>:8000` in Safari → Share → *Add to
 | DELETE | `/api/annotations/{id}` | clear annotations |
 | GET | `/api/classes` | class labels from config |
 | GET | `/api/progress` | pending/annotated/skipped counts |
+| POST | `/api/export` | write COCO + YOLO exports to `data/exports/` |
 
 ## Project layout
 

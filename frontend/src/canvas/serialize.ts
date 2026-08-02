@@ -41,6 +41,23 @@ export function boxFromRect(rect: Konva.Rect): Box {
   }
 }
 
+export function polygonFromMask(m: Mask, ctx: CanvasCtx): Konva.Line {
+  const color = classColor(ctx.store.classes, m.class_id)
+  const points: number[] = []
+  for (const p of m.points) points.push(p[0], p[1])
+  const line = new Konva.Line({
+    points,
+    closed: true,
+    fill: colorWithAlpha(color),
+    stroke: color,
+    strokeWidth: 2,
+    strokeScaleEnabled: false, // keep a constant screen-width stroke under zoom
+    id: m.id,
+  })
+  line.setAttr('classId', m.class_id)
+  return line
+}
+
 export function ribbonFromMask(m: Mask, ctx: CanvasCtx): PressureRibbon {
   const color = classColor(ctx.store.classes, m.class_id)
   const points: StrokePoint[] = m.points.map((p) => ({
@@ -69,11 +86,12 @@ export function renderBoxes(ctx: CanvasCtx, boxes: Box[], onRect?: (r: Konva.Rec
   ctx.viewport.layerRef.batchDraw()
 }
 
-// Rebuild mask (brush stroke) nodes only.
+// Rebuild mask (brush stroke / polygon) nodes only.
 export function renderMasks(ctx: CanvasCtx, masks: Mask[]) {
   ctx.viewport.masksGroup.destroyChildren()
   for (const m of masks) {
-    ctx.viewport.masksGroup.add(ribbonFromMask(m, ctx))
+    const node = m.type === 'polygon' ? polygonFromMask(m, ctx) : ribbonFromMask(m, ctx)
+    ctx.viewport.masksGroup.add(node)
   }
   ctx.viewport.layerRef.batchDraw()
 }

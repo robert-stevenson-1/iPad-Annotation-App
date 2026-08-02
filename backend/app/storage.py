@@ -112,6 +112,9 @@ class Storage:
     def get_document(self, image_id: str) -> AnnotationDocument | None:
         return self._load_doc(image_id)
 
+    def all_documents(self) -> list[AnnotationDocument]:
+        return [d for image_id in self._images if (d := self._load_doc(image_id))]
+
     def save_document(self, doc: AnnotationDocument) -> AnnotationDocument:
         rec = self.get_image(doc.image_id)
         if rec is None:

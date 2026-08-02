@@ -26,7 +26,7 @@ In prod the backend mounts `frontend/dist` at `/` (only if the dir exists at sta
 - Two independent packages: `backend/` (uv) and `frontend/` (npm). No shared build. Backend serves the built frontend.
 - `backend/config.yaml` = single config source (classes, dataset paths, export splits). Paths resolve relative to `backend/` dir; defaults point at `../data/...`.
 - `data/` is gitignored (user data: tiles, annotations, exports, previews).
-- API: `GET /api/images?status=`, `POST /api/images/scan`, `GET /api/images/{id}/file`, `GET|PUT|DELETE /api/annotations/{id}`, `GET /api/classes`, `GET /api/progress`.
+- API: `GET /api/images?status=`, `POST /api/images/scan`, `GET /api/images/{id}/file`, `GET|PUT|DELETE /api/annotations/{id}`, `GET /api/classes`, `GET /api/progress`, `POST /api/export`.
 - Per-image doc: `{image_id, width, height, annotator, status, updated, boxes:[{id,class_id,x,y,w,h}], masks:[{id,class_id,type:'brush'|'polygon',points:[[x,y,pressure]...]}]}`. All coords in image pixels.
 - Frontend keeps ALL geometry in image-pixel coords inside a `viewportGroup` (zoom = group scale, pan = group position). `viewport.toImage(x,y)` converts stage→image coords.
 - Layer hierarchy: `Layer → viewportGroup → [tileImage, annotations → [boxesGroup, masksGroup], ui]`. `ui` holds in-progress previews and the Konva Transformer.
@@ -40,8 +40,8 @@ In prod the backend mounts `frontend/dist` at `/` (only if the dir exists at sta
 - `SelectTool` hit-test checks `shape.getParent() === ctx.boxesGroup` (not `ctx.annotations` — that's the boxes+masks parent).
 - Service worker: never cache `sw.js`; navigation requests are network-first; bump the `CACHE` version string on deploys. A SW that serves its own cached copy can never be updated.
 - Frontend TS is strict (`noUnusedLocals`/`noUnusedParameters`). Prefix unused params with `_` (e.g. `penMove(_p: Pt, coalesced...)`).
-- `app/export/` is an empty package — COCO/YOLO export and server-side mask rasterization are NOT implemented yet. Don't assume they exist.
+- `app/export/` holds the export pipeline: `raster.py` (ribbon outline → binary mask → COCO RLE, mirrors `PressureRibbon._sceneFunc`), `coco.py`, `yolo.py`. Triggered by `POST /api/export`, writes to `data/exports/{coco,yolo}/`.
 
 ## Milestones
 
-M1–M3 done (skeleton/PWA, box tool, brush+eraser). M4 polygon tool + export pipeline, M5 progress dashboard + docker-compose, M6 iPad polish.
+M1–M5 done (skeleton/PWA, box tool, brush+eraser, polygon tool + COCO/YOLO export, progress dashboard + docker-compose). M6 iPad polish.

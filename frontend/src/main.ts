@@ -10,6 +10,7 @@ import { Store } from './state/store'
 import { BrushTool } from './tools/brush'
 import { BoxTool } from './tools/box'
 import { EraserTool } from './tools/eraser'
+import { PolygonTool } from './tools/polygon'
 import { SelectTool } from './tools/select'
 import { ToolManager } from './tools/tool'
 import { highlightActive, renderPalette } from './ui/palette'
@@ -18,6 +19,7 @@ const store = new Store()
 
 const container = document.getElementById('stage-container')!
 const listEl = document.getElementById('list')!
+const statsEl = document.getElementById('stats')!
 const statusEl = document.getElementById('status')!
 const undoBtn = document.getElementById('undo') as HTMLButtonElement
 const redoBtn = document.getElementById('redo') as HTMLButtonElement
@@ -25,6 +27,7 @@ const btnSelect = document.getElementById('btn-select') as HTMLButtonElement
 const btnBox = document.getElementById('btn-box') as HTMLButtonElement
 const btnBrush = document.getElementById('btn-brush') as HTMLButtonElement
 const btnEraser = document.getElementById('btn-eraser') as HTMLButtonElement
+const btnPolygon = document.getElementById('btn-polygon') as HTMLButtonElement
 
 const stage = createStage(container)
 const viewport = new Viewport(stage)
@@ -45,8 +48,9 @@ const selectTool = new SelectTool(ctx, session)
 const boxTool = new BoxTool(ctx, session)
 const brushTool = new BrushTool(ctx, session)
 const eraserTool = new EraserTool(ctx, session)
+const polygonTool = new PolygonTool(ctx, session)
 const toolManager = new ToolManager(
-  { select: selectTool, box: boxTool, brush: brushTool, eraser: eraserTool },
+  { select: selectTool, box: boxTool, brush: brushTool, eraser: eraserTool, polygon: polygonTool },
   'box',
 )
 
@@ -146,6 +150,7 @@ function setTool(name: string) {
   btnBox.classList.toggle('active', name === 'box')
   btnBrush.classList.toggle('active', name === 'brush')
   btnEraser.classList.toggle('active', name === 'eraser')
+  btnPolygon.classList.toggle('active', name === 'polygon')
 }
 
 function setActiveClass(classId: number) {
@@ -158,11 +163,36 @@ btnSelect.addEventListener('click', () => setTool('select'))
 btnBox.addEventListener('click', () => setTool('box'))
 btnBrush.addEventListener('click', () => setTool('brush'))
 btnEraser.addEventListener('click', () => setTool('eraser'))
+btnPolygon.addEventListener('click', () => setTool('polygon'))
 undoBtn.addEventListener('click', () => session.undo())
 redoBtn.addEventListener('click', () => session.redo())
 document.getElementById('list-btn')!.addEventListener('click', () => {
   listEl.classList.toggle('open')
 })
+
+async function openStats() {
+  const p = await api.getProgress()
+  const rows = [
+    ['total', String(p.total)],
+    ['annotated', String(p.annotated)],
+    ['pending', String(p.pending)],
+    ['skipped', String(p.skipped)],
+  ]
+  for (const c of store.classes) {
+    const n = p.per_class[String(c.id)] ?? 0
+    rows.push([c.name, String(n)])
+  }
+  const swatches = store.classes
+    .map((c) => `<span class="swatch" style="background:${c.color}"></span>`)
+    .join('')
+  statsEl.innerHTML =
+    `<button class="close">✕</button><h2>${swatches}Progress</h2>` +
+    rows.map(([k, v]) => `<div class="row"><span class="k">${k}</span><span>${v}</span></div>`).join('')
+  statsEl.classList.add('open')
+  statsEl.querySelector('.close')!.addEventListener('click', () => statsEl.classList.remove('open'))
+}
+
+document.getElementById('stats-btn')!.addEventListener('click', () => openStats())
 
 document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase()
@@ -180,6 +210,8 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'b') setTool('box')
   else if (k === 'd') setTool('brush')
   else if (k === 'e') setTool('eraser')
+  else if (k === 'p') setTool('polygon')
+  else if (k === 'escape') setTool('box')
   else if (k === 'delete' || k === 'backspace') selectTool.deleteSelected()
   else {
     const c = store.classes.find((c) => c.hotkey === k)

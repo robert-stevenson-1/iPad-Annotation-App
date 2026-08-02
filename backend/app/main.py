@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from .config import load_config
-from .routers import annotations, classes, images, progress
+from .routers import annotations, classes, export, images, progress
 from .storage import Storage
 
 
@@ -36,6 +36,7 @@ def create_app() -> FastAPI:
     app.include_router(annotations.router)
     app.include_router(classes.router)
     app.include_router(progress.router)
+    app.include_router(export.router)
 
     @app.get("/api/health")
     def health():

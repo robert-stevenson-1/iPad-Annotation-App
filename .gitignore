@@ -15,3 +15,7 @@ data/
 .vscode/
 .idea/
 .DS_Store
+
+# Playwright MCP test artifacts
+.playwright-mcp/
+polygon.png

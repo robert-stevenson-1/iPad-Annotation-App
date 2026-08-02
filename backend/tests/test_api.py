@@ -67,3 +67,45 @@ def test_validation_rejected(client):
 def test_classes(client):
     classes = client.get("/api/classes").json()
     assert [x["name"] for x in classes] == ["cyst", "egg", "debris"]
+
+
+def test_export_coco_and_yolo(client):
+    image_id = client.get("/api/images").json()[0]["image_id"]
+    doc = {
+        "image_id": image_id,
+        "status": "annotated",
+        "boxes": [{"id": "b1", "class_id": 0, "x": 10, "y": 20, "w": 80, "h": 95}],
+        "masks": [
+            {"id": "m1", "class_id": 1, "type": "polygon", "points": [[100, 100], [150, 100], [150, 150], [100, 150]]},
+            {"id": "m2", "class_id": 2, "type": "brush", "points": [[200, 200, 0.5], [220, 220, 0.8], [240, 200, 0.6]]},
+        ],
+    }
+    assert client.put(f"/api/annotations/{image_id}", json=doc).status_code == 200
+
+    r = client.post("/api/export")
+    assert r.status_code == 200
+    summary = r.json()
+    assert summary["images"] == 1
+    assert summary["coco_annotations"] == 3
+    assert summary["yolo_files"] == 1
+
+    # COCO structure
+    import json
+    from pathlib import Path
+    from app.config import load_config
+    coco = json.loads((load_config().exports_dir / "coco" / "annotations.json").read_text())
+    assert len(coco["images"]) == 1 and len(coco["annotations"]) == 3
+    assert len(coco["categories"]) == 3
+    segs = {a["category_id"]: a["segmentation"] for a in coco["annotations"]}
+    assert segs[0] == []  # box has bbox only
+    assert isinstance(segs[2], dict) and "counts" in segs[2]  # brush -> RLE
+    assert isinstance(segs[1][0], list)  # polygon -> points list
+
+    # YOLO label file: one line per annotation, normalized coords in [0,1]
+    lbl = (load_config().exports_dir / "yolo" / "labels" / f"{image_id}.txt").read_text().strip().splitlines()
+    assert len(lbl) == 3
+    for line in lbl:
+        nums = [float(x) for x in line.split()]
+        assert len(nums) >= 5
+        assert all(0 <= v <= 1 for v in nums[1:])
+    assert (load_config().exports_dir / "yolo" / "classes.txt").read_text().splitlines() == ["cyst", "egg", "debris"]
