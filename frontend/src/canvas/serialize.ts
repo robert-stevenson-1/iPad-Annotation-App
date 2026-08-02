@@ -1,6 +1,7 @@
 import Konva from 'konva'
-import { Box, ClassDef } from '../api'
+import { Box, ClassDef, Mask } from '../api'
 import { CanvasCtx } from './context'
+import { PressureRibbon, StrokePoint } from './pressure-ribbon'
 
 export function classColor(classes: ClassDef[], classId: number): string {
   return classes.find((c) => c.id === classId)?.color ?? '#9ca3af'
@@ -40,13 +41,39 @@ export function boxFromRect(rect: Konva.Rect): Box {
   }
 }
 
-// Rebuild all box nodes from the document. Called on load and on undo/redo.
+export function ribbonFromMask(m: Mask, ctx: CanvasCtx): PressureRibbon {
+  const color = classColor(ctx.store.classes, m.class_id)
+  const points: StrokePoint[] = m.points.map((p) => ({
+    x: p[0],
+    y: p[1],
+    pressure: p.length > 2 ? p[2] : 1,
+  }))
+  const ribbon = new PressureRibbon({
+    fill: color,
+    strokeEnabled: false,
+    id: m.id,
+  })
+  ribbon.setAttr('classId', m.class_id)
+  ribbon.setPoints(points)
+  return ribbon
+}
+
+// Rebuild box nodes only.
 export function renderBoxes(ctx: CanvasCtx, boxes: Box[], onRect?: (r: Konva.Rect) => void) {
-  ctx.annotations.destroyChildren()
+  ctx.viewport.boxesGroup.destroyChildren()
   for (const b of boxes) {
     const rect = rectFromBox(b, ctx)
     onRect?.(rect)
-    ctx.annotations.add(rect)
+    ctx.viewport.boxesGroup.add(rect)
+  }
+  ctx.viewport.layerRef.batchDraw()
+}
+
+// Rebuild mask (brush stroke) nodes only.
+export function renderMasks(ctx: CanvasCtx, masks: Mask[]) {
+  ctx.viewport.masksGroup.destroyChildren()
+  for (const m of masks) {
+    ctx.viewport.masksGroup.add(ribbonFromMask(m, ctx))
   }
   ctx.viewport.layerRef.batchDraw()
 }

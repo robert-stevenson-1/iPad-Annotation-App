@@ -1,6 +1,6 @@
 export interface RouterHandlers {
-  penStart?: (p: { x: number; y: number }) => void
-  penMove?: (p: { x: number; y: number }, coalesced: { x: number; y: number }[]) => void
+  penStart?: (p: { x: number; y: number }, pressure: number) => void
+  penMove?: (p: { x: number; y: number }, coalesced: { x: number; y: number }[], pressures: number[]) => void
   penEnd?: () => void
   touchStart?: () => void
   touchChange?: (touches: { id: number; x: number; y: number }[], change: 'add' | 'move' | 'remove') => void
@@ -39,7 +39,7 @@ export class PointerRouter {
   private onDown(e: PointerEvent) {
     if (e.pointerType === 'pen' || e.pointerType === 'mouse') {
       this.penActive = true
-      this.h.penStart?.(this.toLocal(e))
+      this.h.penStart?.(this.toLocal(e), e.pressure)
       return
     }
     if (e.pointerType === 'touch') {
@@ -55,7 +55,8 @@ export class PointerRouter {
     if (e.pointerType === 'pen' || e.pointerType === 'mouse') {
       if (!this.penActive) return
       const coalesced = (e.getCoalescedEvents?.() ?? [e]).map((c) => this.toLocal(c))
-      this.h.penMove?.(this.toLocal(e), coalesced)
+      const pressures = (e.getCoalescedEvents?.() ?? [e]).map((c) => c.pressure)
+      this.h.penMove?.(this.toLocal(e), coalesced, pressures)
       return
     }
     if (e.pointerType === 'touch' && this.touches.has(e.pointerId)) {

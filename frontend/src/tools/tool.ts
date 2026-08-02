@@ -2,8 +2,8 @@ import { Pt } from '../canvas/context'
 
 export interface Tool {
   name: string
-  penStart?(p: Pt): void
-  penMove?(p: Pt, coalesced: Pt[]): void
+  penStart?(p: Pt, pressure?: number): void
+  penMove?(p: Pt, coalesced: Pt[], pressures?: number[]): void
   penEnd?(): void
   onActivate?(): void
   onDeactivate?(): void

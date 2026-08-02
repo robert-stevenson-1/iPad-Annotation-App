@@ -1,13 +1,15 @@
 import Konva from 'konva'
 import { ClassDef, ImageRecord, api } from './api'
 import { CanvasCtx } from './canvas/context'
-import { renderBoxes } from './canvas/serialize'
+import { renderBoxes, renderMasks } from './canvas/serialize'
 import { createStage } from './canvas/stage'
 import { Viewport } from './canvas/viewport'
 import { PointerRouter } from './input/pointer'
 import { Session } from './state/session'
 import { Store } from './state/store'
+import { BrushTool } from './tools/brush'
 import { BoxTool } from './tools/box'
+import { EraserTool } from './tools/eraser'
 import { SelectTool } from './tools/select'
 import { ToolManager } from './tools/tool'
 import { highlightActive, renderPalette } from './ui/palette'
@@ -21,12 +23,16 @@ const undoBtn = document.getElementById('undo') as HTMLButtonElement
 const redoBtn = document.getElementById('redo') as HTMLButtonElement
 const btnSelect = document.getElementById('btn-select') as HTMLButtonElement
 const btnBox = document.getElementById('btn-box') as HTMLButtonElement
+const btnBrush = document.getElementById('btn-brush') as HTMLButtonElement
+const btnEraser = document.getElementById('btn-eraser') as HTMLButtonElement
 
 const stage = createStage(container)
 const viewport = new Viewport(stage)
 const ctx: CanvasCtx = {
   viewport,
   annotations: viewport.annotations,
+  boxesGroup: viewport.boxesGroup,
+  masksGroup: viewport.masksGroup,
   ui: viewport.ui,
   store,
 }
@@ -37,18 +43,25 @@ const session = new Session(
 )
 const selectTool = new SelectTool(ctx, session)
 const boxTool = new BoxTool(ctx, session)
-const toolManager = new ToolManager({ select: selectTool, box: boxTool }, 'box')
+const brushTool = new BrushTool(ctx, session)
+const eraserTool = new EraserTool(ctx, session)
+const toolManager = new ToolManager(
+  { select: selectTool, box: boxTool, brush: brushTool, eraser: eraserTool },
+  'box',
+)
 
 const router = new PointerRouter(container, {
-  penStart: (p) => toolManager.active.penStart?.(p),
-  penMove: (p, coalesced) => toolManager.active.penMove?.(p, coalesced),
+  penStart: (p, pressure) => toolManager.active.penStart?.(p, pressure),
+  penMove: (p, coalesced, pressures) => toolManager.active.penMove?.(p, coalesced, pressures),
   penEnd: () => toolManager.active.penEnd?.(),
   touchChange: (touches, change) => viewport.handleTouches(touches, change),
-  // Touch on a box or a transformer anchor edits it; touch on empty canvas pans.
   beforeTouch: (p) => {
     const shape = viewport.layerRef.getIntersection(p)
     if (!shape) return false
-    return shape.getParent() === ctx.annotations || shape.getParent() === selectTool.tr
+    return (
+      shape.getParent() === ctx.boxesGroup ||
+      shape.getParent() === selectTool.tr
+    )
   },
 })
 void router
@@ -73,11 +86,11 @@ function updateUndoButtons() {
 
 function onSessionChange() {
   renderBoxes(ctx, session.doc.boxes, wireRect)
+  renderMasks(ctx, session.doc.masks)
   refreshStatus()
   updateUndoButtons()
 }
 
-// Konva's built-in drag moves the node; commit it to the document on dragend.
 function wireRect(rect: Konva.Rect) {
   rect.on('dragstart', () => session.begin())
   rect.on('dragend', () => {
@@ -131,6 +144,8 @@ function setTool(name: string) {
   toolManager.set(name)
   btnSelect.classList.toggle('active', name === 'select')
   btnBox.classList.toggle('active', name === 'box')
+  btnBrush.classList.toggle('active', name === 'brush')
+  btnEraser.classList.toggle('active', name === 'eraser')
 }
 
 function setActiveClass(classId: number) {
@@ -141,6 +156,8 @@ function setActiveClass(classId: number) {
 
 btnSelect.addEventListener('click', () => setTool('select'))
 btnBox.addEventListener('click', () => setTool('box'))
+btnBrush.addEventListener('click', () => setTool('brush'))
+btnEraser.addEventListener('click', () => setTool('eraser'))
 undoBtn.addEventListener('click', () => session.undo())
 redoBtn.addEventListener('click', () => session.redo())
 document.getElementById('list-btn')!.addEventListener('click', () => {
@@ -161,6 +178,8 @@ document.addEventListener('keydown', (e) => {
   }
   if (k === 'v') setTool('select')
   else if (k === 'b') setTool('box')
+  else if (k === 'd') setTool('brush')
+  else if (k === 'e') setTool('eraser')
   else if (k === 'delete' || k === 'backspace') selectTool.deleteSelected()
   else {
     const c = store.classes.find((c) => c.hotkey === k)

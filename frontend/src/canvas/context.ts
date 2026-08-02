@@ -14,6 +14,8 @@ export interface Pt {
 export interface CanvasCtx {
   viewport: Viewport
   annotations: Konva.Group
+  boxesGroup: Konva.Group
+  masksGroup: Konva.Group
   ui: Konva.Group
   store: Store
 }

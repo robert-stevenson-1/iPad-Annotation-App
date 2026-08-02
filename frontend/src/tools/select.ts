@@ -47,7 +47,7 @@ export class SelectTool implements Tool {
 
   penStart(p: Pt) {
     const shape = this.ctx.viewport.layerRef.getIntersection(p)
-    if (shape && shape.getParent() === this.ctx.annotations) {
+    if (shape && shape.getParent() === this.ctx.boxesGroup) {
       this.select(shape as Konva.Rect)
     } else {
       this.select(null)

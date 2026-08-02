@@ -18,12 +18,18 @@ export class Viewport {
   private minScale = 0.05
   private maxScale = 16
 
+  readonly boxesGroup: Konva.Group
+  readonly masksGroup: Konva.Group
+
   constructor(private stage: Konva.Stage) {
     this.layer = new Konva.Layer()
     this.stage.add(this.layer)
     this.group = new Konva.Group({ name: 'viewport' })
     this.annotations = new Konva.Group({ name: 'annotations' })
+    this.boxesGroup = new Konva.Group({ name: 'boxes' })
+    this.masksGroup = new Konva.Group({ name: 'masks' })
     this.ui = new Konva.Group({ name: 'ui' })
+    this.annotations.add(this.boxesGroup, this.masksGroup)
     this.layer.add(this.group)
     this.group.add(this.annotations, this.ui)
   }
