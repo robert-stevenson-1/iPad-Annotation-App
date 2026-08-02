@@ -3,8 +3,7 @@
 
 classes:
   - { id: 0, name: cyst,   color: "#ff3b30", hotkey: "1" }
-  - { id: 1, name: egg,    color: "#34c759", hotkey: "2" }
-  - { id: 2, name: debris, color: "#007aff", hotkey: "3" }
+  - { id: 1, name: debris, color: "#34c759", hotkey: "2" }
 
 dataset:
   tiles_dir: ../data/tiles
