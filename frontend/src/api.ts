@@ -66,6 +66,8 @@ export const api = {
   getClasses: () => fetch('/api/classes').then((r) => json<ClassDef[]>(r)),
   getImages: (status?: ImageStatus) =>
     fetch(`/api/images${status ? `?status=${status}` : ''}`).then((r) => json<ImageRecord[]>(r)),
+  scanImages: () =>
+    fetch('/api/images/scan', { method: 'POST' }).then((r) => json<{ total: number }>(r)),
   getProgress: () => fetch('/api/progress').then((r) => json<Progress>(r)),
   getAnnotation: (imageId: string) =>
     fetch(`/api/annotations/${imageId}`).then((r) =>

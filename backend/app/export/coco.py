@@ -50,7 +50,7 @@ def build_coco(docs: list[AnnotationDocument], classes: list[ClassDef]) -> dict:
             annotations.append(ann)
 
     return {
-        "info": {"description": "PCN Annotator export"},
+        "info": {"description": "Image Annotator export"},
         "images": images,
         "annotations": annotations,
         "categories": [{"id": c.id, "name": c.name} for c in classes],

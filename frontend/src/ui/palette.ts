@@ -10,6 +10,11 @@ export function renderPalette(store: Store, onSelect: (c: ClassDef) => void) {
     b.style.background = c.color
     b.dataset.id = String(c.id)
     b.title = `${c.name} (${c.hotkey})`
+    const sw = document.createElement('span')
+    sw.className = 'swatch'
+    const label = document.createElement('span')
+    label.textContent = c.name
+    b.append(sw, label)
     b.addEventListener('click', () => onSelect(c))
     el.append(b)
   }

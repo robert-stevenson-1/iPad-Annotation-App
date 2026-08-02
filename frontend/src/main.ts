@@ -28,6 +28,11 @@ const btnBox = document.getElementById('btn-box') as HTMLButtonElement
 const btnBrush = document.getElementById('btn-brush') as HTMLButtonElement
 const btnEraser = document.getElementById('btn-eraser') as HTMLButtonElement
 const btnPolygon = document.getElementById('btn-polygon') as HTMLButtonElement
+const btnDelete = document.getElementById('btn-delete') as HTMLButtonElement
+const saveBtn = document.getElementById('save-btn') as HTMLButtonElement
+const scanBtn = document.getElementById('scan-btn') as HTMLButtonElement
+const helpBtn = document.getElementById('help-btn') as HTMLButtonElement
+const helpEl = document.getElementById('help')!
 
 const stage = createStage(container)
 const viewport = new Viewport(stage)
@@ -64,6 +69,7 @@ const router = new PointerRouter(container, {
     if (!shape) return false
     return (
       shape.getParent() === ctx.boxesGroup ||
+      shape.getParent() === ctx.masksGroup ||
       shape.getParent() === selectTool.tr
     )
   },
@@ -72,15 +78,24 @@ void router
 
 let tileImage: Konva.Image | null = null
 
-function setStatus(text: string) {
+function setStatus(text: string, kind?: 'saved' | 'unsaved' | 'error') {
   statusEl.textContent = text
+  statusEl.className = kind ?? ''
 }
 
-function refreshStatus() {
+function refreshStatus(text?: string) {
   const rec = store.current
   if (!rec) return setStatus('idle')
-  const state = session.dirty ? 'unsaved' : rec.updated ? 'saved' : 'no edits'
-  setStatus(`${rec.filename} · ${state}`)
+  if (text === undefined) {
+    const state = session.dirty ? 'unsaved' : rec.updated ? 'saved' : 'no edits'
+    setStatus(`${rec.filename} · ${state}`, state as 'saved' | 'unsaved')
+    return
+  }
+  let kind: 'saved' | 'unsaved' | 'error' | undefined
+  if (text.startsWith('save failed')) kind = 'error'
+  else if (text === 'saved') kind = 'saved'
+  else kind = 'unsaved'
+  setStatus(`${rec.filename} · ${text}`, kind)
 }
 
 function updateUndoButtons() {
@@ -89,18 +104,11 @@ function updateUndoButtons() {
 }
 
 function onSessionChange() {
-  renderBoxes(ctx, session.doc.boxes, wireRect)
-  renderMasks(ctx, session.doc.masks)
+  renderBoxes(ctx, session.doc.boxes, (r) => selectTool.wireBox(r))
+  renderMasks(ctx, session.doc.masks, (n) => selectTool.wireMask(n))
+  selectTool.restore()
   refreshStatus()
   updateUndoButtons()
-}
-
-function wireRect(rect: Konva.Rect) {
-  rect.on('dragstart', () => session.begin())
-  rect.on('dragend', () => {
-    selectTool.sync(rect)
-    session.end()
-  })
 }
 
 async function loadImage(rec: ImageRecord) {
@@ -166,6 +174,21 @@ btnEraser.addEventListener('click', () => setTool('eraser'))
 btnPolygon.addEventListener('click', () => setTool('polygon'))
 undoBtn.addEventListener('click', () => session.undo())
 redoBtn.addEventListener('click', () => session.redo())
+btnDelete.addEventListener('click', () => selectTool.deleteSelected())
+saveBtn.addEventListener('click', () => session.save())
+scanBtn.addEventListener('click', async () => {
+  setStatus('scanning…', 'unsaved')
+  try {
+    const r = await api.scanImages()
+    store.images = await api.getImages()
+    renderList()
+    setStatus(`scan: ${r.total} images`, 'saved')
+  } catch (e) {
+    setStatus(`scan failed: ${(e as Error).message}`, 'error')
+  }
+})
+helpBtn.addEventListener('click', () => helpEl.classList.toggle('open'))
+document.getElementById('help-close')!.addEventListener('click', () => helpEl.classList.remove('open'))
 document.getElementById('list-btn')!.addEventListener('click', () => {
   listEl.classList.toggle('open')
 })

@@ -40,7 +40,9 @@ In prod the backend mounts `frontend/dist` at `/` (only if the dir exists at sta
 - The pointer router treats `mouse` as pen for desktop testing — handle `mouse` in ALL of `penStart`/`penMove`/`penEnd`, not just `pen`. Missing one silently breaks desktop drawing.
 - The tile `Konva.Image` must be `listening: false` AND `moveToBottom()`, or it both covers the annotations visually and blocks hit detection on them.
 - On the custom `PressureRibbon` shape, never call `_sceneFunc()`/`getContext()`/`drawHitFromCache()` manually before it's added to a layer — throws `getLayer() is null`. Just update `_points` and call `this.getLayer()?.batchDraw()`.
-- `SelectTool` hit-test checks `shape.getParent() === ctx.boxesGroup` (not `ctx.annotations` — that's the boxes+masks parent).
+- `SelectTool` hit-test checks `shape.getParent() === ctx.boxesGroup` or `ctx.masksGroup` (NOT `ctx.annotations` — that's the boxes+masks parent). It probes ±6/8px for accuracy. Boxes get the Transformer; masks get a dashed outline and drag-to-move.
+- Re-renders (`renderBoxes`/`renderMasks`) destroy and recreate nodes, so mask nodes lose `draggable` — `wireBox`/`wireMask` set `draggable(this._active)`, and `SelectTool.restore()` re-finds the selection by id after `onSessionChange`.
+- Mask drag moves the Konva node; on dragend it must read `node.x()/node.y()`, reset the node to 0,0, and shift the stored points (`shiftMask`) — geometry lives in the points array, not node position.
 - Service worker: never cache `sw.js`; navigation requests are network-first; bump the `CACHE` version string on deploys. A SW that serves its own cached copy can never be updated.
 - Frontend TS is strict (`noUnusedLocals`/`noUnusedParameters`). Prefix unused params with `_` (e.g. `penMove(_p: Pt, coalesced...)`).
 - `app/export/` holds the export pipeline: `raster.py` (ribbon outline → binary mask → COCO RLE, mirrors `PressureRibbon._sceneFunc`), `coco.py`, `yolo.py`. Triggered by `POST /api/export`, writes to `data/exports/{coco,yolo}/`.

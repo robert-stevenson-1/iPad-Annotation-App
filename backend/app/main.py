@@ -22,7 +22,7 @@ def create_app(config: Config | None = None) -> FastAPI:
         app.state.storage = storage
         yield
 
-    app = FastAPI(title="PCN Annotator", lifespan=lifespan)
+    app = FastAPI(title="Image Annotator", lifespan=lifespan)
 
     app.add_middleware(
         CORSMiddleware,

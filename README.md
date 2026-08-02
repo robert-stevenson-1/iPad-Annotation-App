@@ -1,6 +1,6 @@
-# PCN Annotator
+# Image Annotator
 
-Self-hosted web app for annotating microscopy image tiles (potato cyst nematode detection) with an iPad + Apple Pencil. Draws bounding boxes and freehand masks; runs over your LAN, installed as a PWA — no App Store, no cloud.
+Self-hosted web app for annotating microscopy image tiles with an iPad + Apple Pencil. Draws bounding boxes and freehand masks; runs over your LAN, installed as a PWA — no App Store, no cloud. Class labels come from `backend/config.yaml`, so it works for any ML labeling task.
 
 Current state: **boxes + freehand brush masks + polygons, undo/redo, auto-save, COCO/YOLOv8-seg export, progress dashboard**. Runs via `uv`/`npm` or docker-compose.
 
@@ -46,14 +46,14 @@ Open the Queue panel to pick a tile. Pen/mouse = annotate, finger = pan/pinch.
 
 | Tool | Hotkey | Use |
 |------|--------|-----|
-| Select | `V` | tap a box to select; drag body to move, drag handles to resize; `Delete`/`Backspace` removes it |
+| Select | `V` | tap to select (box or mask); drag a box body or mask to move, drag box handles to resize; `Delete`/`Backspace` or the Delete button removes it |
 | Box | `B` | drag corner-to-corner |
 | Brush | `D` | pressure-sensitive freehand stroke |
-| Eraser | `E` | scrub to remove points from brush strokes |
 | Polygon | `P` | tap vertices, double-tap (or tap near the first vertex) to close |
-| Class palette | `1` `2` `3` | pick active class; with a box selected it re-classes that box |
+| Eraser | `E` | scrub to thin brush strokes, or delete a whole box/polygon it touches |
+| Class palette | `1` `2` `3` | pick active class; with something selected it re-classes it |
 
-`⌘Z` undo, `⌘⇧Z` redo, `⌘S` force save, `Esc` cancels an in-progress polygon. Changes auto-save ~2s after you stop editing — the status bar shows `unsaved` / `saving…` / `saved`.
+`⌘Z` undo, `⌘⇧Z` redo, `⌘S` force save, `Esc` cancels an in-progress polygon. Changes auto-save ~2s after you stop editing — the status bar shows `saved` (green), `unsaved` (amber), or an error (red), and the **Save** button saves immediately.
 
 ## Exporting
 

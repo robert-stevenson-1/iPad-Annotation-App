@@ -87,11 +87,17 @@ export function renderBoxes(ctx: CanvasCtx, boxes: Box[], onRect?: (r: Konva.Rec
 }
 
 // Rebuild mask (brush stroke / polygon) nodes only.
-export function renderMasks(ctx: CanvasCtx, masks: Mask[]) {
+export function renderMasks(ctx: CanvasCtx, masks: Mask[], onNode?: (n: Konva.Shape) => void) {
   ctx.viewport.masksGroup.destroyChildren()
   for (const m of masks) {
     const node = m.type === 'polygon' ? polygonFromMask(m, ctx) : ribbonFromMask(m, ctx)
+    onNode?.(node)
     ctx.viewport.masksGroup.add(node)
   }
   ctx.viewport.layerRef.batchDraw()
+}
+
+// Shift a mask's stored points by (dx, dy) — used when dragging a mask.
+export function shiftMask(m: Mask, dx: number, dy: number) {
+  m.points = m.points.map((p) => [p[0] + dx, p[1] + dy, ...(p.length > 2 ? [p[2]] : [])])
 }
