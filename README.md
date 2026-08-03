@@ -109,6 +109,10 @@ Hit **Export** (or `POST /api/projects/<slug>/export`) after annotating. Writes 
 - `coco/annotations.json` — boxes as bbox, polygons as segmentation, brush strokes as RLE; tiles copied to `coco/images/`.
 - `yolo/` — per-tile labels in `yolo/labels/<image>.txt` (YOLOv8-seg normalized polygons), `classes.txt`, and a `data.yaml` (train/val split from `config.yaml`), tiles in `yolo/images/`.
 
+Exports copy each tile **verbatim** (original file, no format conversion), so JPEG/TIFF/RAW images stay exactly as uploaded. Only annotated images are exported.
+
+The **Download** header button (or `GET /api/projects/<slug>/export/download`) serves the whole COCO + YOLO dataset as a single `<slug>-dataset.zip` and also saves it to `exports/`.
+
 Everything is server-side: annotations live in `data/projects/<slug>/annotations/<image_id>.json`. Refreshing or switching devices loses nothing.
 
 ## Serving the built app through the backend (prod/PWA)
@@ -143,6 +147,7 @@ Class edits made in the **Labels** UI persist to the project's `<project>/classe
 | GET/PUT | `/api/projects/{slug}/classes` | class labels (config seed, or project `classes.json` override) |
 | GET | `/api/projects/{slug}/progress` | pending/annotated/skipped counts |
 | POST | `/api/projects/{slug}/export` | write COCO + YOLO exports to the project's `exports/` |
+| GET | `/api/projects/{slug}/export/download` | download the COCO + YOLO dataset as `<slug>-dataset.zip` |
 
 ## Project layout
 

@@ -28,6 +28,7 @@ const ANNOTATE_HTML = `
     <button id="stats-btn">Stats</button>
     <button id="scan-btn">Scan</button>
     <button id="export-btn">Export</button>
+    <button id="download-btn">Download</button>
     <button id="labels-btn">Labels</button>
     <button id="help-btn">Help</button>
   </header>
@@ -85,6 +86,7 @@ const ANNOTATE_HTML = `
       <div class="row"><span class="k">Queue</span> browse images</div>
       <div class="row"><span class="k">Scan</span> look for new images in the project's tiles folder</div>
       <div class="row"><span class="k">Export</span> write COCO + YOLO datasets to the project's exports dir</div>
+      <div class="row"><span class="k">Download</span> download the COCO + YOLO dataset as a single zip</div>
       <div class="row"><span class="k">Stats</span> annotation counts per class</div>
       <div class="row"><span class="k">Labels</span> add, remove, rename, recolor or drag-to-reorder labels</div>
       <div class="row"><span class="k">Status</span> changes auto-save ~2s after you stop; the colored status shows if it's saved</div>
@@ -116,6 +118,7 @@ export const annotateView: View = {
     const saveBtn = container.querySelector<HTMLButtonElement>('#save-btn')!
     const scanBtn = container.querySelector<HTMLButtonElement>('#scan-btn')!
     const exportBtn = container.querySelector<HTMLButtonElement>('#export-btn')!
+    const downloadBtn = container.querySelector<HTMLButtonElement>('#download-btn')!
     const helpBtn = container.querySelector<HTMLButtonElement>('#help-btn')!
     const helpEl = container.querySelector<HTMLElement>('#help')!
 
@@ -284,6 +287,10 @@ export const annotateView: View = {
       } catch (e) {
         setStatus(`export failed: ${(e as Error).message}`, 'error')
       }
+    })
+    downloadBtn.addEventListener('click', () => {
+      setStatus('preparing zip…', 'unsaved')
+      window.location.href = api.downloadDatasetUrl(slug)
     })
     helpBtn.addEventListener('click', () => helpEl.classList.toggle('open'))
     container.querySelector<HTMLElement>('#help-close')!.addEventListener('click', () =>

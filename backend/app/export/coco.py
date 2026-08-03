@@ -6,7 +6,8 @@ from . import raster
 
 # Build a COCO-format annotations dict from a list of annotation documents.
 # Boxes -> bbox; polygon masks -> polygon segmentation; brush masks -> RLE.
-def build_coco(docs: list[AnnotationDocument], classes: list[ClassDef]) -> dict:
+# file_names maps image_id -> the tile's original filename (default: {id}.png).
+def build_coco(docs: list[AnnotationDocument], classes: list[ClassDef], file_names: dict[str, str] | None = None) -> dict:
     images = []
     annotations = []
     ann_id = 0
@@ -16,7 +17,7 @@ def build_coco(docs: list[AnnotationDocument], classes: list[ClassDef]) -> dict:
             "id": doc.image_id,
             "width": doc.width,
             "height": doc.height,
-            "file_name": f"{doc.image_id}.png",
+            "file_name": (file_names or {}).get(doc.image_id, f"{doc.image_id}.png"),
         })
         for b in doc.boxes:
             ann_id += 1

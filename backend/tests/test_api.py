@@ -222,6 +222,49 @@ def test_export_coco_and_yolo(client):
     assert (Path(root) / "exports" / "yolo" / "classes.txt").read_text().splitlines() == [c.name for c in cfg.classes]
 
 
+def test_download_dataset_zip(client):
+    import json
+    import zipfile
+    from pathlib import Path
+
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
+    cfg = _cfg(client)
+    doc = {
+        "image_id": image_id,
+        "status": "annotated",
+        "boxes": [{"id": "b1", "class_id": cfg.classes[0].id, "x": 10, "y": 20, "w": 80, "h": 95}],
+    }
+    assert client.put(f"{P}/annotations/{image_id}", json=doc).status_code == 200
+
+    r = client.get(f"{P}/export/download")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/zip"
+
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    names = set(z.namelist())
+    assert "coco/annotations.json" in names
+    assert "coco/images/tile_000001.png" in names      # original tile, not converted
+    assert "yolo/images/tile_000001.png" in names
+    assert "yolo/labels/tile_000001.txt" in names
+    assert "yolo/classes.txt" in names
+    assert "yolo/data.yaml" in names
+
+    coco = json.loads(z.read("coco/annotations.json"))
+    assert coco["images"][0]["file_name"] == "tile_000001.png"
+
+    # the zip also persists on disk next to the exports
+    assert (Path(_default_root(client)) / "exports" / "default-dataset.zip").exists()
+
+    # stale files from previous exports (e.g. old PNG-converted copies) must be
+    # cleared on regeneration, not bundled into the next zip
+    stale = Path(_default_root(client)) / "exports" / "coco" / "images" / "stale.png"
+    stale.write_bytes(b"old artifact")
+    r = client.get(f"{P}/export/download")
+    assert r.status_code == 200
+    assert "coco/images/stale.png" not in set(zipfile.ZipFile(io.BytesIO(r.content)).namelist())
+    assert not stale.exists()
+
+
 # ---- multi-project ----
 
 def test_project_crud(client):

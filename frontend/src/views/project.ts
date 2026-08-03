@@ -29,6 +29,7 @@ const PROJECT_HTML = `
         <button id="upload-btn">Upload</button>
         <button id="scan-btn">Scan</button>
         <button id="export-btn">Export</button>
+        <button id="download-btn">Download</button>
         <button id="labels-btn">Labels</button>
         <button id="settings-btn">Settings</button>
         <span class="spacer"></span>
@@ -237,6 +238,11 @@ export const projectView: View = {
       } catch (e) {
         setStatus(`export failed: ${(e as Error).message}`, 'error')
       }
+    })
+
+    container.querySelector<HTMLElement>('#download-btn')!.addEventListener('click', () => {
+      setStatus('preparing zip…', 'unsaved')
+      window.location.href = api.downloadDatasetUrl(slug)
     })
 
     // ---- settings modal ----

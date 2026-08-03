@@ -143,4 +143,5 @@ export const api = {
       body: JSON.stringify(doc),
     }).then((r) => json<AnnotationDoc>(r)),
   imageFileUrl: (slug: string, imageId: string) => `/api/projects/${slug}/images/${imageId}/file`,
+  downloadDatasetUrl: (slug: string) => `/api/projects/${slug}/export/download`,
 }
