@@ -1,17 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..config import ClassDef
+from ..deps import get_storage
 from ..schemas import ClassDefOut
 from ..storage import Storage
 
-router = APIRouter(prefix="/api/classes", tags=["classes"])
+router = APIRouter(prefix="/api/projects/{slug}/classes", tags=["classes"])
 
 HEX_COLOR = set("0123456789abcdefABCDEF#")
 NEW_COLORS = ["#5856d6", "#ff9500", "#ff2d55", "#af52de", "#5ac8fa", "#8e8e93", "#ffcc00", "#30b0c7"]
-
-
-def get_storage(request: Request) -> Storage:
-    return request.app.state.storage
 
 
 def _validate(classes: list[ClassDef]) -> None:
@@ -44,12 +41,12 @@ def _usage(storage: Storage) -> dict[int, int]:
 
 
 @router.get("", response_model=list[ClassDefOut])
-def list_classes(storage: Storage = Depends(get_storage)):
+def list_classes(slug: str, storage: Storage = Depends(get_storage)):
     return storage.get_classes()
 
 
 @router.put("", response_model=list[ClassDefOut])
-def put_classes(classes: list[ClassDefOut], storage: Storage = Depends(get_storage)):
+def put_classes(slug: str, classes: list[ClassDefOut], storage: Storage = Depends(get_storage)):
     new = [ClassDef(id=c.id, name=c.name, color=c.color, hotkey=c.hotkey) for c in classes]
     _validate(new)
 
