@@ -1,19 +1,19 @@
 # AGENTS.md
 
-ML dataset annotator for iPad + Apple Pencil (FastAPI backend, Vite + Konva + vanilla TS frontend, no framework). Annotates microscopy image tiles with boxes + freehand masks; exports COCO/YOLO (export pipeline not yet built — see Milestones).
+ML dataset annotator for iPad + Apple Pencil (FastAPI backend, Vite + Konva + vanilla TS frontend, no framework). Annotates microscopy image tiles with boxes + freehand masks; exports COCO/YOLO via `POST /api/export`.
 
 ## Commands
 
-Run from the package dir, not the repo root — or use `./run.sh` (repo root):
+Run from the package dir, not the repo root — or use `./run.sh` (repo root). **Prefer `./run.sh dev` for interactive work**: `run.sh` traps `EXIT` with `kill 0`, so killing the script tears down uvicorn + vite together — no dangling processes to hunt down. Avoid starting uvicorn/vite manually for dev; if you do, stop them by exact PID (see pkill gotcha below).
 
 - `./run.sh` — build frontend, serve the whole app on :8000 (iPad/PWA mode)
-- `./run.sh dev` — vite on :5173 (proxies `/api`) + uvicorn on :8000, hot reload
+- `./run.sh dev` — vite on :5173 (proxies `/api`) + uvicorn on :8000, hot reload; exit the script to stop both
 
 Backend (Python 3.10+, `uv`):
 - `uv sync` — install deps
 - `uv run uvicorn app.main:app --host 0.0.0.0 --port 8000` — dev server
   - `--host 0.0.0.0` is required for iPad/LAN access. `config.yaml`'s `server.host/port` are NOT read by the uvicorn CLI — don't rely on them.
-- `uv run pytest` or `uv run pytest tests/test_api.py -q` — tests
+- `uv run pytest` or `uv run pytest tests/test_api.py -q` — tests (8 tests, isolated to a temp data dir via `create_app(config)` — never touch real `data/`)
 
 Frontend:
 - `npm install`
@@ -48,9 +48,18 @@ In prod the backend mounts `frontend/dist` at `/` (only if the dir exists at sta
 - The marquee preview `Konva.Rect` lives in the `ui` group (inside the scaled viewport group), so it must be positioned in IMAGE coords (`toImage`), not stage coords, or it drifts from the pointer under zoom.
 - `BoxTool`/`BrushTool`/`PolygonTool` must `moveTo()` committed nodes into `boxesGroup`/`masksGroup` — NOT `ctx.annotations` (that's the boxes+masks parent). A node orphaned directly in `annotations` is invisible to `SelectTool` and survives `renderBoxes` as a ghost. `renderBoxes`/`renderMasks` call `clearOrphans(ctx)` as a safety net.
 - Service worker: never cache `sw.js`; navigation requests are network-first; bump the `CACHE` version string on deploys. A SW that serves its own cached copy can never be updated.
+- `pkill -f uvicorn` can hang the shell (matches its own invocation). Stop dev servers by killing the `run.sh` parent (EXIT trap kills the group), or `kill <exact-pid>`; run.sh PIDs show in `pgrep -af "run.sh|vite|uvicorn"`.
 - Frontend TS is strict (`noUnusedLocals`/`noUnusedParameters`). Prefix unused params with `_` (e.g. `penMove(_p: Pt, coalesced...)`).
 - `app/export/` holds the export pipeline: `raster.py` (ribbon outline → binary mask → COCO RLE, mirrors `PressureRibbon._sceneFunc`), `coco.py`, `yolo.py`. Triggered by `POST /api/export`, writes to `data/exports/{coco,yolo}/`.
 
 ## Milestones
 
 M1–M5 done (skeleton/PWA, box tool, brush+eraser, polygon tool + COCO/YOLO export, progress dashboard + docker-compose). M6 iPad polish.
+
+## Labels modal (`frontend/src/ui/labels.ts`)
+
+- Reorder is pointer-events based on a `⋮⋮` grip (`setPointerCapture`, midpoints math) — NOT HTML5 drag-and-drop, which doesn't work on iPad touch. Grip needs `touch-action: none` or dragging scrolls the page instead.
+- Rows are rebuilt on every move during a drag; the drag logic re-queries `.label-row` nodes each `pointermove`, so it stays correct after DOM swaps.
+- Color is `<input type="color">`; reading a test's set value requires dispatching an `input` event (setting `.value` alone doesn't update the model).
+- `renderPalette`/palette buttons show `c.name` from `store.classes`; after a Labels save, `onSaved` in `main.ts` re-renders the palette, calls `onSessionChange()` to repaint annotations in the new colors, and falls back the active class if it was removed.
+- `npm run build` catches typing errors in the modal (strict `noUnusedLocals`).
