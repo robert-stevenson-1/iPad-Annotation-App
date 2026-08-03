@@ -31,6 +31,45 @@ npm install
 npm run dev
 ```
 
+## Docker deployment
+
+Deploy the whole app (built frontend + backend) in one container with docker-compose. Needs Docker with the Compose plugin.
+
+**One-time prep** — the container runs as uid 1000 so it can write the host data dir. Create `./data` and give it to that uid (adjust if your user's uid isn't 1000):
+
+```bash
+mkdir -p data
+sudo chown -R 1000:1000 data
+```
+
+**Build and start:**
+
+```bash
+docker compose up -d --build
+```
+
+Open `http://<host-ip>:8000` (or `http://localhost:8000` on the same machine). On the iPad over the same LAN, open that address in Safari → Share → *Add to Home Screen* to install the PWA. The container also exposes a healthcheck (`/api/health`) — `docker compose ps` shows it as `healthy`.
+
+**Where your data lives:** everything is on the host in `./data/` — `app.db` (project metadata) plus `projects/<slug>/{tiles,annotations,exports,classes.json}`. Back it up by copying that directory. Nothing important is stored inside the container.
+
+**First run:** if you already have a pre-project `data/{tiles,annotations,exports,classes.json}` from an older version, it is auto-migrated into a project named **Default** (`data/projects/default/`), with the annotations and classes backed up to `data/.migration-backup/`.
+
+**Adding images:** use the **Upload** button / drag-and-drop on a project page (≤ 100 MB per file, uploaded one at a time), or drop tile files into `data/projects/<slug>/tiles/` on the host and hit **Scan** in the app.
+
+**Optional config override:** the image ships with `backend/config.yaml`. To use your own, mount it over the image's copy:
+
+```yaml
+# docker-compose.yml — add under services.annotator.volumes:
+- ./my-config.yaml:/srv/backend/config.yaml:ro
+```
+
+**Stop / rebuild:**
+
+```bash
+docker compose down            # stop (data persists in ./data)
+docker compose up -d --build   # rebuild after pulling new code or editing Dockerfile
+```
+
 ## Projects & adding images
 
 The app opens on a **project list**; each project owns a `data/projects/<slug>/` directory. There is no global tiles folder. To add images to a project:

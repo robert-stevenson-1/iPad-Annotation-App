@@ -4,5 +4,16 @@ services:
     ports:
       - "8000:8000"
     volumes:
+      # All app data (app.db + projects/<slug>/...) lives in ./data on the host;
+      # back it up by copying that dir. The container runs as uid 1000, so the
+      # host dir must be owned by uid 1000 (see README "Docker deployment"):
+      #   mkdir -p data && sudo chown -R 1000:1000 data
       - ./data:/srv/data
+    user: "1000:1000"
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

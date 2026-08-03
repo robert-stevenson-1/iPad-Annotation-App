@@ -20,6 +20,13 @@ Frontend:
 - `npm run dev` — Vite dev server (port 5173, proxies `/api` → localhost:8000)
 - `npm run build` — `tsc && vite build` → `frontend/dist/`
 
+Docker:
+- `docker compose up -d --build` — build + run the whole app on :8000; `docker compose down` to stop (data persists in the bind-mounted `./data`).
+- The container runs as **non-root uid 1000** (`USER app` + `user: "1000:1000"` in compose), so the host `./data` must be owned by uid 1000 (`mkdir -p data && sudo chown -R 1000:1000 data` once).
+- The image runs the venv's `uvicorn` directly (`ENV PATH=/srv/backend/.venv/bin:$PATH`) — do NOT use `uv run` at runtime: it can try to re-sync/write the root-owned `.venv` as uid 1000 and fail.
+- Backend deps are baked via `uv sync --no-dev --frozen` (dep layer cached ahead of the source copy; add `python-multipart`-style deps to `pyproject.toml` and rebuild).
+- Healthcheck hits `/api/health` via stdlib urllib (slim image has no curl).
+
 In prod the backend serves `frontend/dist/` at `/` with an index.html fallback for SPA deep links (only if the dir exists at startup). To test through the backend, build the frontend first.
 
 ## Architecture
