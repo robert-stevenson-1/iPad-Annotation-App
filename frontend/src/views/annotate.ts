@@ -1,0 +1,427 @@
+import Konva from 'konva'
+import { ClassDef, ImageRecord, api } from '../api'
+import { CanvasCtx } from '../canvas/context'
+import { renderBoxes, renderMasks } from '../canvas/serialize'
+import { createStage } from '../canvas/stage'
+import { Viewport } from '../canvas/viewport'
+import { PointerRouter } from '../input/pointer'
+import { Session } from '../state/session'
+import { Store } from '../state/store'
+import { BrushTool } from '../tools/brush'
+import { BoxTool } from '../tools/box'
+import { EraserTool } from '../tools/eraser'
+import { MarqueeTool } from '../tools/marquee'
+import { PolygonTool } from '../tools/polygon'
+import { SelectTool } from '../tools/select'
+import { ToolManager } from '../tools/tool'
+import { navigate, RouteParams, View } from '../router'
+import { highlightActive, renderPalette } from '../ui/palette'
+import { initLabelsModal } from '../ui/labels'
+
+const ANNOTATE_HTML = `
+<div class="view-shell">
+  <header>
+    <button class="back" id="projects-btn" title="Back to projects">← Projects</button>
+    <h1 id="project-title"></h1>
+    <button id="save-btn">Save</button>
+    <button id="list-btn">Queue</button>
+    <button id="stats-btn">Stats</button>
+    <button id="scan-btn">Scan</button>
+    <button id="export-btn">Export</button>
+    <button id="labels-btn">Labels</button>
+    <button id="help-btn">Help</button>
+  </header>
+  <nav class="toolbar">
+    <div id="palette"></div>
+    <span class="spacer"></span>
+    <button id="btn-select" title="Select (V)" class="tool-btn">Select</button>
+    <button id="btn-marquee" title="Box select (M)" class="tool-btn">Box Sel</button>
+    <button id="btn-box" title="Box (B)" class="tool-btn active">Box</button>
+    <button id="btn-brush" title="Brush (D)" class="tool-btn">Brush</button>
+    <button id="btn-polygon" title="Polygon (P)" class="tool-btn">Polygon</button>
+    <button id="btn-eraser" title="Eraser (E)" class="tool-btn">Eraser</button>
+    <button id="btn-delete" title="Delete selection (⌫)" class="tool-btn">Delete</button>
+    <button id="undo" title="Undo (⌘Z)">↺</button>
+    <button id="redo" title="Redo (⌘⇧Z)">↻</button>
+    <span id="status">idle</span>
+  </nav>
+  <main>
+    <div id="stage-container"></div>
+    <div id="list"></div>
+    <div id="stats"></div>
+    <div id="labels" class="modal">
+      <button class="close" id="labels-close">✕</button>
+      <h2>Labels</h2>
+      <div id="labels-list"></div>
+      <div class="actions">
+        <button id="labels-add">+ Add label</button>
+        <span class="spacer"></span>
+        <button id="labels-cancel">Cancel</button>
+        <button id="labels-save">Save</button>
+      </div>
+      <div id="labels-error" class="modal-error"></div>
+    </div>
+    <div id="help">
+      <button class="close" id="help-close">✕</button>
+      <h2>Help</h2>
+      <h3>Gestures</h3>
+      <div class="row"><span class="k">Pencil / mouse</span> annotate with the active tool</div>
+      <div class="row"><span class="k">Finger drag</span> pan the image</div>
+      <div class="row"><span class="k">Finger pinch</span> zoom</div>
+      <div class="row"><span class="k">Finger tap</span> select an annotation (Select tool)</div>
+      <h3>Tools</h3>
+      <div class="row"><span class="k">Select (V)</span> pick, move, resize or delete annotations; drag a box body or mask to move it</div>
+      <div class="row"><span class="k">Box Sel (M)</span> drag a rectangle to select every box/mask inside it, then move/delete/re-class them together</div>
+      <div class="row"><span class="k">Box (B)</span> drag corner-to-corner to draw a box</div>
+      <div class="row"><span class="k">Brush (D)</span> pressure-sensitive freehand stroke</div>
+      <div class="row"><span class="k">Polygon (P)</span> tap vertices, double-tap or tap near the first vertex to close</div>
+      <div class="row"><span class="k">Eraser (E)</span> scrub to thin brush strokes, or delete a whole box/polygon it touches</div>
+      <div class="row"><span class="k">Delete (⌫)</span> remove the selected annotation</div>
+      <h3>Shortcuts</h3>
+      <div class="row"><span class="k">⌘Z / ⌘⇧Z</span> undo / redo</div>
+      <div class="row"><span class="k">⌘S</span> save now</div>
+      <div class="row"><span class="k">Esc</span> cancel an in-progress polygon</div>
+      <h3>Workflow</h3>
+      <div class="row"><span class="k">Queue</span> browse images</div>
+      <div class="row"><span class="k">Scan</span> look for new images in the project's tiles folder</div>
+      <div class="row"><span class="k">Export</span> write COCO + YOLO datasets to the project's exports dir</div>
+      <div class="row"><span class="k">Stats</span> annotation counts per class</div>
+      <div class="row"><span class="k">Labels</span> add, remove, rename, recolor or drag-to-reorder labels</div>
+      <div class="row"><span class="k">Status</span> changes auto-save ~2s after you stop; the colored status shows if it's saved</div>
+    </div>
+  </main>
+</div>
+`
+
+export const annotateView: View = {
+  mount(container: HTMLElement, params: RouteParams): () => void {
+    const slug = params.slug!
+    container.innerHTML = ANNOTATE_HTML
+
+    const store = new Store()
+    const stageEl = container.querySelector<HTMLElement>('#stage-container')!
+    const listEl = container.querySelector<HTMLElement>('#list')!
+    const statsEl = container.querySelector<HTMLElement>('#stats')!
+    const statusEl = container.querySelector<HTMLElement>('#status')!
+    const titleEl = container.querySelector<HTMLElement>('#project-title')!
+    const undoBtn = container.querySelector<HTMLButtonElement>('#undo')!
+    const redoBtn = container.querySelector<HTMLButtonElement>('#redo')!
+    const btnSelect = container.querySelector<HTMLButtonElement>('#btn-select')!
+    const btnBox = container.querySelector<HTMLButtonElement>('#btn-box')!
+    const btnBrush = container.querySelector<HTMLButtonElement>('#btn-brush')!
+    const btnEraser = container.querySelector<HTMLButtonElement>('#btn-eraser')!
+    const btnPolygon = container.querySelector<HTMLButtonElement>('#btn-polygon')!
+    const btnMarquee = container.querySelector<HTMLButtonElement>('#btn-marquee')!
+    const btnDelete = container.querySelector<HTMLButtonElement>('#btn-delete')!
+    const saveBtn = container.querySelector<HTMLButtonElement>('#save-btn')!
+    const scanBtn = container.querySelector<HTMLButtonElement>('#scan-btn')!
+    const exportBtn = container.querySelector<HTMLButtonElement>('#export-btn')!
+    const helpBtn = container.querySelector<HTMLButtonElement>('#help-btn')!
+    const helpEl = container.querySelector<HTMLElement>('#help')!
+
+    const { stage, destroy: destroyStage } = createStage(stageEl)
+    const viewport = new Viewport(stage)
+    const ctx: CanvasCtx = {
+      viewport,
+      annotations: viewport.annotations,
+      boxesGroup: viewport.boxesGroup,
+      masksGroup: viewport.masksGroup,
+      ui: viewport.ui,
+      store,
+    }
+
+    const session = new Session(
+      slug,
+      { image_id: '', filename: '', width: 0, height: 0, status: 'pending', annotator: '', updated: null, box_count: 0, mask_count: 0 },
+      null,
+    )
+    const selectTool = new SelectTool(ctx, session)
+    const boxTool = new BoxTool(ctx, session)
+    const brushTool = new BrushTool(ctx, session)
+    const eraserTool = new EraserTool(ctx, session)
+    const polygonTool = new PolygonTool(ctx, session)
+    const marqueeTool = new MarqueeTool(ctx, session, selectTool)
+    const toolManager = new ToolManager(
+      { select: selectTool, box: boxTool, brush: brushTool, eraser: eraserTool, polygon: polygonTool, marquee: marqueeTool },
+      'box',
+    )
+
+    const router = new PointerRouter(stageEl, {
+      penStart: (p, pressure) => toolManager.active.penStart?.(p, pressure),
+      penMove: (p, coalesced, pressures) => toolManager.active.penMove?.(p, coalesced, pressures),
+      penEnd: () => toolManager.active.penEnd?.(),
+      touchChange: (touches, change) => viewport.handleTouches(touches, change),
+      beforeTouch: (p) => {
+        const shape = viewport.layerRef.getIntersection(p)
+        if (!shape) return false
+        return (
+          shape.getParent() === ctx.boxesGroup ||
+          shape.getParent() === ctx.masksGroup ||
+          shape.getParent() === selectTool.tr
+        )
+      },
+    })
+    void router
+
+    let tileImage: Konva.Image | null = null
+
+    function setStatus(text: string, kind?: 'saved' | 'unsaved' | 'error') {
+      statusEl.textContent = text
+      statusEl.className = kind ?? ''
+    }
+
+    function refreshStatus(text?: string) {
+      const rec = store.current
+      if (!rec) return setStatus('idle')
+      if (text === undefined) {
+        const state = session.dirty ? 'unsaved' : rec.updated ? 'saved' : 'no edits'
+        setStatus(`${rec.filename} · ${state}`, state as 'saved' | 'unsaved')
+        return
+      }
+      let kind: 'saved' | 'unsaved' | 'error' | undefined
+      if (text.startsWith('save failed')) kind = 'error'
+      else if (text === 'saved') kind = 'saved'
+      else kind = 'unsaved'
+      setStatus(`${rec.filename} · ${text}`, kind)
+    }
+
+    function updateUndoButtons() {
+      undoBtn.disabled = !session.canUndo()
+      redoBtn.disabled = !session.canRedo()
+    }
+
+    function onSessionChange() {
+      renderBoxes(ctx, session.doc.boxes, (r) => selectTool.wireBox(r))
+      renderMasks(ctx, session.doc.masks, (n) => selectTool.wireMask(n))
+      selectTool.restore()
+      refreshStatus()
+      updateUndoButtons()
+    }
+
+    async function loadImage(rec: ImageRecord) {
+      store.current = rec
+      listEl.classList.remove('open')
+      setStatus(`loading ${rec.filename}`)
+      let existing = null
+      try {
+        existing = await api.getAnnotation(slug, rec.image_id)
+      } catch {
+        existing = null
+      }
+      session.load(rec, existing)
+      onSessionChange()
+      const img = new Image()
+      img.src = api.imageFileUrl(slug, rec.image_id)
+      img.onload = () => {
+        tileImage?.destroy()
+        tileImage = new Konva.Image({ image: img, listening: false })
+        viewport.group.add(tileImage)
+        tileImage.moveToBottom()
+        viewport.fit(img.naturalWidth, img.naturalHeight)
+      }
+      img.onerror = () => setStatus(`failed to load ${rec.filename}`)
+    }
+
+    function renderList() {
+      listEl.innerHTML = ''
+      for (const rec of store.images) {
+        const row = document.createElement('div')
+        row.className = 'tile-row'
+        const meta = document.createElement('div')
+        meta.className = 'meta'
+        meta.innerHTML = `<div>${rec.filename}</div><div class="sub">${rec.width}×${rec.height} · ${rec.box_count} boxes</div>`
+        const badge = document.createElement('span')
+        badge.className = `badge ${rec.status}`
+        badge.textContent = rec.status
+        row.append(meta, badge)
+        row.addEventListener('click', () => loadImage(rec))
+        listEl.append(row)
+      }
+    }
+
+    function setTool(name: string) {
+      toolManager.set(name)
+      btnSelect.classList.toggle('active', name === 'select')
+      btnBox.classList.toggle('active', name === 'box')
+      btnBrush.classList.toggle('active', name === 'brush')
+      btnEraser.classList.toggle('active', name === 'eraser')
+      btnPolygon.classList.toggle('active', name === 'polygon')
+      btnMarquee.classList.toggle('active', name === 'marquee')
+    }
+
+    function setActiveClass(classId: number) {
+      store.activeClassId = classId
+      highlightActive(container, store)
+      selectTool.applyClass(classId)
+    }
+
+    btnSelect.addEventListener('click', () => setTool('select'))
+    btnBox.addEventListener('click', () => setTool('box'))
+    btnBrush.addEventListener('click', () => setTool('brush'))
+    btnEraser.addEventListener('click', () => setTool('eraser'))
+    btnPolygon.addEventListener('click', () => setTool('polygon'))
+    btnMarquee.addEventListener('click', () => setTool('marquee'))
+    undoBtn.addEventListener('click', () => session.undo())
+    redoBtn.addEventListener('click', () => session.redo())
+    btnDelete.addEventListener('click', () => selectTool.deleteSelected())
+    saveBtn.addEventListener('click', () => session.save())
+    scanBtn.addEventListener('click', async () => {
+      setStatus('scanning…', 'unsaved')
+      try {
+        const r = await api.scanImages(slug)
+        store.images = await api.getImages(slug)
+        renderList()
+        setStatus(`scan: ${r.total} images`, 'saved')
+      } catch (e) {
+        setStatus(`scan failed: ${(e as Error).message}`, 'error')
+      }
+    })
+    exportBtn.addEventListener('click', async () => {
+      setStatus('exporting…', 'unsaved')
+      try {
+        const r = await api.exportData(slug)
+        setStatus(`exported ${r.images} images (${r.coco_annotations} COCO, ${r.yolo_files} YOLO)`, 'saved')
+      } catch (e) {
+        setStatus(`export failed: ${(e as Error).message}`, 'error')
+      }
+    })
+    helpBtn.addEventListener('click', () => helpEl.classList.toggle('open'))
+    container.querySelector<HTMLElement>('#help-close')!.addEventListener('click', () =>
+      helpEl.classList.remove('open'),
+    )
+    container.querySelector<HTMLElement>('#list-btn')!.addEventListener('click', () => {
+      listEl.classList.toggle('open')
+    })
+    container.querySelector<HTMLElement>('#projects-btn')!.addEventListener('click', () =>
+      navigate(`/p/${slug}`),
+    )
+
+    async function openStats() {
+      const p = await api.getProgress(slug)
+      const swatches = store.classes
+        .map((c) => `<span class="swatch" style="background:${c.color}"></span>`)
+        .join('')
+
+      // Current image section (from the live session doc, not the API).
+      const rec = store.current
+      const perClass: number[] = []
+      for (const c of store.classes) {
+        const boxes = session.doc.boxes.filter((b) => b.class_id === c.id).length
+        const masks = session.doc.masks.filter((m) => m.class_id === c.id).length
+        perClass.push(boxes + masks)
+      }
+      const imgRows: [string, string][] = rec
+        ? [
+            ['annotations', String(session.doc.boxes.length + session.doc.masks.length)],
+            ['boxes', String(session.doc.boxes.length)],
+            ['masks', String(session.doc.masks.length)],
+            ...store.classes.map((c, i) => [c.name, String(perClass[i])] as [string, string]),
+          ]
+        : [['no image loaded', '—']]
+
+      const rows: [string, string][] = [
+        ['total', String(p.total)],
+        ['annotated', String(p.annotated)],
+        ['pending', String(p.pending)],
+        ['skipped', String(p.skipped)],
+      ]
+      for (const c of store.classes) {
+        const n = p.per_class[String(c.id)] ?? 0
+        rows.push([c.name, String(n)])
+      }
+
+      const section = (title: string, data: [string, string][]) =>
+        `<h2>${title}</h2>` +
+        data.map(([k, v]) => `<div class="row"><span class="k">${k}</span><span>${v}</span></div>`).join('')
+
+      statsEl.innerHTML =
+        `<button class="close">✕</button>` +
+        section(`Progress ${swatches}`, rows) +
+        section(rec ? `Current · ${rec.filename}` : 'Current image', imgRows)
+      statsEl.classList.add('open')
+      statsEl.querySelector('.close')!.addEventListener('click', () => statsEl.classList.remove('open'))
+    }
+
+    container.querySelector<HTMLElement>('#stats-btn')!.addEventListener('click', () => openStats())
+
+    function onKey(e: KeyboardEvent) {
+      const k = e.key.toLowerCase()
+      if (e.metaKey || e.ctrlKey) {
+        if (k === 'z') {
+          e.preventDefault()
+          e.shiftKey ? session.redo() : session.undo()
+        } else if (k === 's') {
+          e.preventDefault()
+          session.save()
+        }
+        return
+      }
+      if (k === 'v') setTool('select')
+      else if (k === 'b') setTool('box')
+      else if (k === 'd') setTool('brush')
+      else if (k === 'e') setTool('eraser')
+      else if (k === 'p') setTool('polygon')
+      else if (k === 'm') setTool('marquee')
+      else if (k === 'escape') setTool('box')
+      else if (k === 'delete' || k === 'backspace') selectTool.deleteSelected()
+      else {
+        const c = store.classes.find((c) => c.hotkey === k)
+        if (c) setActiveClass(c.id)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+
+    async function boot() {
+      const wantId = new URLSearchParams(location.search).get('img')
+      try {
+        store.classes = await api.getClasses(slug)
+        store.images = await api.getImages(slug)
+      } catch (e) {
+        setStatus(`API error: ${(e as Error).message}`)
+        return
+      }
+      renderPalette(container, store, (c: ClassDef) => setActiveClass(c.id))
+      highlightActive(container, store)
+      renderList()
+      initLabelsModal(container, store, slug, (classes) => {
+        store.classes = classes
+        if (!store.classes.some((c) => c.id === store.activeClassId)) {
+          store.activeClassId = store.classes[0]?.id ?? -1
+        }
+        renderPalette(container, store, (c: ClassDef) => setActiveClass(c.id))
+        highlightActive(container, store)
+        onSessionChange()
+        setStatus('labels saved', 'saved')
+      })
+      session.onChange = onSessionChange
+      session.onStatus = refreshStatus
+      const target = wantId
+        ? store.images.find((i) => i.image_id === wantId)
+        : undefined
+      if (target) {
+        loadImage(target)
+      } else if (store.images.length > 0) {
+        loadImage(store.images[0])
+      } else {
+        setStatus('no tiles yet — upload images on the project page')
+      }
+    }
+
+    api.getProject(slug)
+      .then((p) => {
+        titleEl.textContent = p.name
+        titleEl.title = p.slug
+      })
+      .catch(() => {
+        titleEl.textContent = slug
+      })
+
+    void boot()
+
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      tileImage?.destroy()
+      destroyStage()
+    }
+  },
+}

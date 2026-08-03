@@ -1,3 +1,5 @@
+import io
+
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -5,6 +7,8 @@ from PIL import Image
 
 from app.config import Config, load_config
 from app.main import create_app
+
+P = "/api/projects/default"
 
 
 @pytest.fixture
@@ -33,30 +37,55 @@ def client(tmp_path):
         yield c
 
 
-def _cfg():
-    from app.config import load_config
-    return load_config()
+def _cfg(client):
+    return client.app.state.cfg
+
+
+def _default_root(client) -> str:
+    return str(_cfg(client).data_dir / "projects" / "default")
+
+
+def _create(client, name, slug=None):
+    body = {"name": name}
+    if slug:
+        body["slug"] = slug
+    return client.post("/api/projects", json=body).json()["slug"]
+
+
+def _png_bytes() -> bytes:
+    buf = io.BytesIO()
+    rng = np.random.default_rng(1)
+    Image.fromarray(rng.integers(0, 256, (64, 64, 3), dtype=np.uint8)).save(buf, format="PNG")
+    return buf.getvalue()
 
 
 def test_health_and_scan(client):
     assert client.get("/api/health").json()["ok"] is True
-    assert client.post("/api/images/scan").json()["total"] >= 1
+    assert client.post(f"{P}/images/scan").json()["total"] >= 1
+
+
+def test_default_project_migrated(client):
+    # Legacy data/tiles (with the fixture tile) becomes the "default" project.
+    projects = client.get("/api/projects").json()
+    slugs = [p["slug"] for p in projects]
+    assert "default" in slugs
+    assert len(client.get(f"{P}/images").json()) >= 1
 
 
 def test_image_list_and_file(client):
-    imgs = client.get("/api/images").json()
+    imgs = client.get(f"{P}/images").json()
     assert len(imgs) >= 1
     first = imgs[0]
     assert first["width"] > 0 and first["height"] > 0
     assert first["status"] == "pending"
-    r = client.get(f"/api/images/{first['image_id']}/file")
+    r = client.get(f"{P}/images/{first['image_id']}/file")
     assert r.status_code == 200
     assert r.headers["cache-control"] == "public, max-age=31536000, immutable"
 
 
 def test_annotation_lifecycle(client):
-    image_id = client.get("/api/images").json()[0]["image_id"]
-    assert client.get(f"/api/annotations/{image_id}").status_code == 404
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
+    assert client.get(f"{P}/annotations/{image_id}").status_code == 404
 
     doc = {
         "image_id": image_id,
@@ -65,68 +94,67 @@ def test_annotation_lifecycle(client):
         "boxes": [{"id": "b1", "class_id": 0, "x": 10, "y": 20, "w": 80, "h": 95}],
         "masks": [],
     }
-    r = client.put(f"/api/annotations/{image_id}", json=doc)
+    r = client.put(f"{P}/annotations/{image_id}", json=doc)
     assert r.status_code == 200
     saved = r.json()
     assert saved["width"] > 0 and saved["updated"] is not None
 
-    got = client.get(f"/api/annotations/{image_id}").json()
+    got = client.get(f"{P}/annotations/{image_id}").json()
     assert got["boxes"][0]["class_id"] == 0
 
-    assert client.get("/api/progress").json()["annotated"] >= 1
+    assert client.get(f"{P}/progress").json()["annotated"] >= 1
 
-    assert client.delete(f"/api/annotations/{image_id}").json()["ok"] is True
-    assert client.get(f"/api/annotations/{image_id}").status_code == 404
-    assert client.get("/api/progress").json()["pending"] >= 1
+    assert client.delete(f"{P}/annotations/{image_id}").json()["ok"] is True
+    assert client.get(f"{P}/annotations/{image_id}").status_code == 404
+    assert client.get(f"{P}/progress").json()["pending"] >= 1
 
 
 def test_validation_rejected(client):
-    image_id = client.get("/api/images").json()[0]["image_id"]
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
     bad = {
         "image_id": image_id,
         "boxes": [{"id": "b1", "class_id": 0, "x": 1, "y": 1, "w": -5, "h": 10}],
     }
-    assert client.put(f"/api/annotations/{image_id}", json=bad).status_code == 422
+    assert client.put(f"{P}/annotations/{image_id}", json=bad).status_code == 422
 
     mismatch = {"image_id": "nope", "boxes": []}
-    assert client.put(f"/api/annotations/{image_id}", json=mismatch).status_code == 422
+    assert client.put(f"{P}/annotations/{image_id}", json=mismatch).status_code == 422
 
 
 def test_classes(client):
-    classes = client.get("/api/classes").json()
+    classes = client.get(f"{P}/classes").json()
     assert [x["name"] for x in classes] == [c.name for c in _cfg(client).classes]
 
 
 def test_classes_put_and_override(client):
-    cfg = _cfg(client)
     # rename + recolor + add a third class
     payload = [
         {"id": 0, "name": "cyst", "color": "#ff0000", "hotkey": "1"},
         {"id": 1, "name": "debris", "color": "#00ff00", "hotkey": "2"},
         {"id": 2, "name": "artifact", "color": "#0000ff", "hotkey": None},
     ]
-    r = client.put("/api/classes", json=payload)
+    r = client.put(f"{P}/classes", json=payload)
     assert r.status_code == 200
     saved = r.json()
     assert [c["name"] for c in saved] == ["cyst", "debris", "artifact"]
     assert saved[2]["hotkey"] == "3"  # auto-assigned next free digit
 
-    # override file persisted
-    assert cfg.classes_file.exists()
+    # override file persisted inside the project dir
+    assert (_cfg(client).data_dir / "projects" / "default" / "classes.json").exists()
     # GET reflects the override
-    assert [c["name"] for c in client.get("/api/classes").json()] == ["cyst", "debris", "artifact"]
+    assert [c["name"] for c in client.get(f"{P}/classes").json()] == ["cyst", "debris", "artifact"]
 
     # validation: empty list
-    assert client.put("/api/classes", json=[]).status_code == 422
+    assert client.put(f"{P}/classes", json=[]).status_code == 422
     # validation: duplicate names
-    assert client.put("/api/classes", json=[{"id": 0, "name": "x", "color": "#ff0000", "hotkey": "1"},
+    assert client.put(f"{P}/classes", json=[{"id": 0, "name": "x", "color": "#ff0000", "hotkey": "1"},
                                             {"id": 1, "name": "x", "color": "#00ff00", "hotkey": "2"}]).status_code == 422
     # validation: bad color
-    assert client.put("/api/classes", json=[{"id": 0, "name": "x", "color": "red", "hotkey": "1"}]).status_code == 422
+    assert client.put(f"{P}/classes", json=[{"id": 0, "name": "x", "color": "red", "hotkey": "1"}]).status_code == 422
 
 
 def test_classes_block_delete_in_use(client):
-    image_id = client.get("/api/images").json()[0]["image_id"]
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
     cfg = _cfg(client)
     doc = {
         "image_id": image_id,
@@ -134,11 +162,11 @@ def test_classes_block_delete_in_use(client):
         "boxes": [{"id": "b1", "class_id": cfg.classes[0].id, "x": 10, "y": 20, "w": 80, "h": 95}],
         "masks": [],
     }
-    assert client.put(f"/api/annotations/{image_id}", json=doc).status_code == 200
+    assert client.put(f"{P}/annotations/{image_id}", json=doc).status_code == 200
 
     # dropping class 0 while it has a box -> blocked with a clear message
     payload = [{"id": 1, "name": "debris", "color": "#34c759", "hotkey": "2"}]
-    r = client.put("/api/classes", json=payload)
+    r = client.put(f"{P}/classes", json=payload)
     assert r.status_code == 422
     assert "used by 1 annotations" in r.json()["detail"]
 
@@ -146,16 +174,12 @@ def test_classes_block_delete_in_use(client):
     payload = [{"id": 0, "name": "cyst", "color": "#ff3b30", "hotkey": "1"},
                {"id": 1, "name": "debris", "color": "#34c759", "hotkey": "2"},
                {"id": 2, "name": "unused", "color": "#0000ff", "hotkey": None}]
-    client.put("/api/classes", json=payload)
-    assert client.put("/api/classes", json=payload[:2]).status_code == 200
-
-
-def _cfg(client):
-    return client.app.state.cfg
+    client.put(f"{P}/classes", json=payload)
+    assert client.put(f"{P}/classes", json=payload[:2]).status_code == 200
 
 
 def test_export_coco_and_yolo(client):
-    image_id = client.get("/api/images").json()[0]["image_id"]
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
     cfg = _cfg(client)
     doc = {
         "image_id": image_id,
@@ -166,19 +190,21 @@ def test_export_coco_and_yolo(client):
             {"id": "m2", "class_id": cfg.classes[-1].id, "type": "brush", "points": [[200, 200, 0.5], [220, 220, 0.8], [240, 200, 0.6]]},
         ],
     }
-    assert client.put(f"/api/annotations/{image_id}", json=doc).status_code == 200
+    assert client.put(f"{P}/annotations/{image_id}", json=doc).status_code == 200
 
-    r = client.post("/api/export")
+    r = client.post(f"{P}/export")
     assert r.status_code == 200
     summary = r.json()
     assert summary["images"] == 1
     assert summary["coco_annotations"] == 3
     assert summary["yolo_files"] == 1
 
+    root = _default_root(client)
     # COCO structure
     import json
     from pathlib import Path
-    coco = json.loads((cfg.exports_dir / "coco" / "annotations.json").read_text())
+
+    coco = json.loads((Path(root) / "exports" / "coco" / "annotations.json").read_text())
     assert len(coco["images"]) == 1 and len(coco["annotations"]) == 3
     assert len(coco["categories"]) == len(cfg.classes)
     segs = [a["segmentation"] for a in coco["annotations"]]
@@ -187,10 +213,73 @@ def test_export_coco_and_yolo(client):
     assert any(isinstance(s, list) and s and isinstance(s[0], list) for s in segs)  # polygon -> points
 
     # YOLO label file: one line per annotation, normalized coords in [0,1]
-    lbl = (cfg.exports_dir / "yolo" / "labels" / f"{image_id}.txt").read_text().strip().splitlines()
+    lbl = (Path(root) / "exports" / "yolo" / "labels" / f"{image_id}.txt").read_text().strip().splitlines()
     assert len(lbl) == 3
     for line in lbl:
         nums = [float(x) for x in line.split()]
         assert len(nums) >= 5
         assert all(0 <= v <= 1 for v in nums[1:])
-    assert (cfg.exports_dir / "yolo" / "classes.txt").read_text().splitlines() == [c.name for c in cfg.classes]
+    assert (Path(root) / "exports" / "yolo" / "classes.txt").read_text().splitlines() == [c.name for c in cfg.classes]
+
+
+# ---- multi-project ----
+
+def test_project_crud(client):
+    slug = _create(client, "My Project")
+    assert slug == "my-project"
+
+    projects = client.get("/api/projects").json()
+    slugs = [p["slug"] for p in projects]
+    assert "default" in slugs and slug in slugs
+
+    detail = client.get(f"/api/projects/{slug}").json()
+    assert detail["name"] == "My Project" and detail["image_count"] == 0
+
+    renamed = client.patch(f"/api/projects/{slug}", json={"name": "Renamed"}).json()
+    assert renamed["name"] == "Renamed"
+
+    # delete blocked until archived
+    assert client.delete(f"/api/projects/{slug}").status_code == 409
+    client.patch(f"/api/projects/{slug}", json={"archived": True})
+    assert client.delete(f"/api/projects/{slug}").json()["ok"] is True
+    assert slug not in [p["slug"] for p in client.get("/api/projects").json()]
+
+
+def test_project_missing_404(client):
+    assert client.get("/api/projects/nope").status_code == 404
+    assert client.get("/api/projects/nope/images").status_code == 404
+    assert client.get("/api/projects/nope/images/x/file").status_code == 404
+
+
+def test_project_class_isolation(client):
+    a = _create(client, "Project A")
+    b = _create(client, "Project B")
+    payload = [{"id": 0, "name": "custom", "color": "#ff0000", "hotkey": "1"}]
+    assert client.put(f"/api/projects/{a}/classes", json=payload).status_code == 200
+    assert [c["name"] for c in client.get(f"/api/projects/{a}/classes").json()] == ["custom"]
+    assert [c["name"] for c in client.get(f"/api/projects/{b}/classes").json()] != ["custom"]
+
+
+def test_project_upload(client):
+    slug = _create(client, "Upload Test")
+    r = client.post(f"/api/projects/{slug}/upload", files={"files": ("tile.png", _png_bytes(), "image/png")})
+    assert r.status_code == 200
+    assert r.json()["uploaded"] == 1
+    imgs = client.get(f"/api/projects/{slug}/images").json()
+    assert len(imgs) == 1
+    assert imgs[0]["width"] == 64
+    # annotations/progress/classes all work on the fresh project
+    assert client.get(f"/api/projects/{slug}/progress").json()["total"] == 1
+
+
+def test_upload_size_limit(client, monkeypatch):
+    from app import storage as storage_mod
+
+    slug = _create(client, "Big Upload")
+    monkeypatch.setattr(storage_mod, "MAX_UPLOAD_BYTES", 10)  # tiny cap for the test
+    r = client.post(f"/api/projects/{slug}/upload", files={"files": ("big.png", _png_bytes(), "image/png")})
+    assert r.status_code == 413
+    assert "upload limit" in r.json()["detail"]
+    # nothing was persisted, no partial file left behind
+    assert client.get(f"/api/projects/{slug}/images").json() == []
+    assert not list(client.app.state.registry.data_dir.glob(f"projects/{slug}/tiles/*"))

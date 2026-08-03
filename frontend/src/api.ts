@@ -54,6 +54,18 @@ export interface Progress {
   per_class: Record<string, number>
 }
 
+export interface Project {
+  id: number
+  slug: string
+  name: string
+  owner: string
+  role: string
+  created: string
+  archived: boolean
+  image_count: number
+  annotated_count: number
+}
+
 export interface ExportSummary {
   images: number
   coco_annotations: number
@@ -69,28 +81,66 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export const api = {
-  getClasses: () => fetch('/api/classes').then((r) => json<ClassDef[]>(r)),
-  putClasses: (classes: ClassDef[]) =>
-    fetch('/api/classes', {
+  // ---- projects ----
+  listProjects: (includeArchived = false) =>
+    fetch(`/api/projects${includeArchived ? '?include_archived=true' : ''}`).then((r) =>
+      json<Project[]>(r),
+    ),
+  createProject: (body: { name: string; slug?: string }) =>
+    fetch('/api/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => json<Project>(r)),
+  getProject: (slug: string) => fetch(`/api/projects/${slug}`).then((r) => json<Project>(r)),
+  updateProject: (slug: string, body: { name?: string; archived?: boolean }) =>
+    fetch(`/api/projects/${slug}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => json<Project>(r)),
+  deleteProject: (slug: string) =>
+    fetch(`/api/projects/${slug}`, { method: 'DELETE' }).then((r) => json<{ ok: boolean }>(r)),
+  uploadImages: (slug: string, files: File[]) => {
+    const fd = new FormData()
+    for (const f of files) fd.append('files', f)
+    return fetch(`/api/projects/${slug}/upload`, { method: 'POST', body: fd }).then((r) =>
+      json<{ uploaded: number }>(r),
+    )
+  },
+
+  // ---- project-scoped dataset/annotations ----
+  getClasses: (slug: string) =>
+    fetch(`/api/projects/${slug}/classes`).then((r) => json<ClassDef[]>(r)),
+  putClasses: (slug: string, classes: ClassDef[]) =>
+    fetch(`/api/projects/${slug}/classes`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(classes),
     }).then((r) => json<ClassDef[]>(r)),
-  getImages: (status?: ImageStatus) =>
-    fetch(`/api/images${status ? `?status=${status}` : ''}`).then((r) => json<ImageRecord[]>(r)),
-  scanImages: () =>
-    fetch('/api/images/scan', { method: 'POST' }).then((r) => json<{ total: number }>(r)),
-  exportData: () => fetch('/api/export', { method: 'POST' }).then((r) => json<ExportSummary>(r)),
-  getProgress: () => fetch('/api/progress').then((r) => json<Progress>(r)),
-  getAnnotation: (imageId: string) =>
-    fetch(`/api/annotations/${imageId}`).then((r) =>
+  getImages: (slug: string, status?: ImageStatus) =>
+    fetch(`/api/projects/${slug}/images${status ? `?status=${status}` : ''}`).then((r) =>
+      json<ImageRecord[]>(r),
+    ),
+  scanImages: (slug: string) =>
+    fetch(`/api/projects/${slug}/images/scan`, { method: 'POST' }).then((r) =>
+      json<{ total: number }>(r),
+    ),
+  exportData: (slug: string) =>
+    fetch(`/api/projects/${slug}/export`, { method: 'POST' }).then((r) =>
+      json<ExportSummary>(r),
+    ),
+  getProgress: (slug: string) =>
+    fetch(`/api/projects/${slug}/progress`).then((r) => json<Progress>(r)),
+  getAnnotation: (slug: string, imageId: string) =>
+    fetch(`/api/projects/${slug}/annotations/${imageId}`).then((r) =>
       r.status === 404 ? null : json<AnnotationDoc>(r),
     ),
-  putAnnotation: (doc: AnnotationDoc) =>
-    fetch(`/api/annotations/${doc.image_id}`, {
+  putAnnotation: (slug: string, doc: AnnotationDoc) =>
+    fetch(`/api/projects/${slug}/annotations/${doc.image_id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(doc),
     }).then((r) => json<AnnotationDoc>(r)),
-  imageFileUrl: (imageId: string) => `/api/images/${imageId}/file`,
+  imageFileUrl: (slug: string, imageId: string) => `/api/projects/${slug}/images/${imageId}/file`,
 }

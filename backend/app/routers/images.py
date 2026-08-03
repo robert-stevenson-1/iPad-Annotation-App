@@ -1,18 +1,16 @@
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse, JSONResponse
 
+from ..deps import get_storage
 from ..schemas import ImageRecord
 from ..storage import Storage
 
-router = APIRouter(prefix="/api/images", tags=["images"])
-
-
-def get_storage(request: Request) -> Storage:
-    return request.app.state.storage
+router = APIRouter(prefix="/api/projects/{slug}/images", tags=["images"])
 
 
 @router.get("", response_model=list[ImageRecord])
 def list_images(
+    slug: str,
     status: str | None = Query(default=None, pattern="^(pending|annotated|skipped)$"),
     offset: int = 0,
     limit: int | None = Query(default=None, ge=1, le=500),
@@ -22,13 +20,13 @@ def list_images(
 
 
 @router.post("/scan")
-def rescan(storage: Storage = Depends(get_storage)):
+def rescan(slug: str, storage: Storage = Depends(get_storage)):
     total = storage.scan()
     return {"total": total}
 
 
 @router.get("/{image_id}/file")
-def image_file(image_id: str, storage: Storage = Depends(get_storage)):
+def image_file(slug: str, image_id: str, storage: Storage = Depends(get_storage)):
     rec = storage.get_image(image_id)
     if rec is None:
         return JSONResponse({"detail": "image not found"}, status_code=404)

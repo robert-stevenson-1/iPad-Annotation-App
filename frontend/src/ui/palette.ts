@@ -1,8 +1,8 @@
 import { ClassDef } from '../api'
 import { Store } from '../state/store'
 
-export function renderPalette(store: Store, onSelect: (c: ClassDef) => void) {
-  const el = document.getElementById('palette')!
+export function renderPalette(root: HTMLElement, store: Store, onSelect: (c: ClassDef) => void) {
+  const el = root.querySelector<HTMLElement>('#palette')!
   el.innerHTML = ''
   for (const c of store.classes) {
     const b = document.createElement('button')
@@ -20,8 +20,8 @@ export function renderPalette(store: Store, onSelect: (c: ClassDef) => void) {
   }
 }
 
-export function highlightActive(store: Store) {
-  const el = document.getElementById('palette')!
+export function highlightActive(root: HTMLElement, store: Store) {
+  const el = root.querySelector<HTMLElement>('#palette')!
   for (const b of el.querySelectorAll<HTMLButtonElement>('.class-btn')) {
     b.classList.toggle('active', b.dataset.id === String(store.activeClassId))
   }

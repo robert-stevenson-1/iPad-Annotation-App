@@ -1,47 +1,43 @@
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 
+from ..deps import get_storage
 from ..storage import Storage
-from ..config import Config
-from ..export import coco, yolo
 
-router = APIRouter(prefix="/api/export", tags=["export"])
-
-
-def get_storage(request: Request) -> Storage:
-    return request.app.state.storage
-
-
-def get_config(request: Request) -> Config:
-    return request.app.state.cfg
+router = APIRouter(prefix="/api/projects/{slug}/export", tags=["export"])
 
 
 @router.post("")
-def export(storage: Storage = Depends(get_storage), cfg: Config = Depends(get_config)):
+def export(slug: str, storage: Storage = Depends(get_storage)):
     docs = [d for d in storage.all_documents() if d.boxes or d.masks]
     n_coco, n_yolo = 0, 0
     if docs:
-        n_coco = _write_coco(storage, docs, cfg)
-        n_yolo = _write_yolo(storage, docs, cfg)
+        n_coco = _write_coco(storage, docs)
+        n_yolo = _write_yolo(storage, docs)
     return {"images": len(docs), "coco_annotations": n_coco, "yolo_files": n_yolo}
 
 
-def _write_coco(storage: Storage, docs, cfg: Config) -> int:
-    out_dir = cfg.exports_dir / "coco"
+def _write_coco(storage: Storage, docs) -> int:
+    from ..export import coco
+
+    out_dir = storage.exports_dir / "coco"
     (out_dir / "images").mkdir(parents=True, exist_ok=True)
     for d in docs:
         _copy_tile(storage, d.image_id, out_dir / "images" / f"{d.image_id}.png")
     data = coco.build_coco(docs, storage.get_classes())
-    _atomic_write(out_dir / "annotations.json", __import__("json").dumps(data, indent=2))
+    _atomic_write(out_dir / "annotations.json", json.dumps(data, indent=2))
     return len(data["annotations"])
 
 
-def _write_yolo(storage: Storage, docs, cfg: Config) -> int:
-    root = cfg.exports_dir / "yolo"
+def _write_yolo(storage: Storage, docs) -> int:
+    from ..export import yolo
+
+    root = storage.exports_dir / "yolo"
     labels = yolo.build_yolo(docs, storage.get_classes())
     img_dir = root / "images"
     lbl_dir = root / "labels"
@@ -51,7 +47,7 @@ def _write_yolo(storage: Storage, docs, cfg: Config) -> int:
         _copy_tile(storage, image_id, img_dir / f"{image_id}.png")
         _atomic_write(lbl_dir / f"{image_id}.txt", text)
     _atomic_write(root / "classes.txt", "\n".join(c.name for c in storage.get_classes()))
-    _atomic_write(root / "data.yaml", _yaml(cfg, storage.get_classes()))
+    _atomic_write(root / "data.yaml", _yaml(storage))
     return len(labels)
 
 
@@ -61,6 +57,7 @@ def _copy_tile(storage: Storage, image_id: str, dest: Path) -> None:
         return
     if src.suffix.lower() != dest.suffix.lower():
         from PIL import Image
+
         with Image.open(src) as im:
             im.convert("RGB").save(dest, format="PNG")
     else:
@@ -73,11 +70,12 @@ def _atomic_write(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
-def _yaml(cfg: Config, classes) -> str:
+def _yaml(storage: Storage) -> str:
+    classes = storage.get_classes()
     names = ", ".join(f"'{c.name}'" for c in classes)
-    split = cfg.split
+    split = storage.cfg.split
     return (
-        f"path: {cfg.exports_dir / 'yolo'}\n"
+        f"path: {storage.exports_dir / 'yolo'}\n"
         f"train: images\n"
         f"val: images\n"
         f"nc: {len(classes)}\n"

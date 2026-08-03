@@ -5,15 +5,21 @@ const NEW_COLORS = ['#5856d6', '#ff9500', '#ff2d55', '#af52de', '#5ac8fa', '#8e8
 
 // Labels modal: add / remove / rename / recolor / drag-to-reorder classes.
 // Order is the list order (palette + export follow it). Save PUTs the whole list.
-export function initLabelsModal(store: Store, onSaved: (classes: ClassDef[]) => void) {
-  const el = document.getElementById('labels')!
-  const list = document.getElementById('labels-list')!
-  const errorEl = document.getElementById('labels-error')!
-  const addBtn = document.getElementById('labels-add')!
-  const saveBtn = document.getElementById('labels-save')!
-  const cancelBtn = document.getElementById('labels-cancel')!
-  const closeBtn = document.getElementById('labels-close')!
-  const openBtn = document.getElementById('labels-btn')!
+// Scoped to `root` (the annotate view) so it never grabs nodes from other views.
+export function initLabelsModal(
+  root: HTMLElement,
+  store: Store,
+  slug: string,
+  onSaved: (classes: ClassDef[]) => void,
+) {
+  const el = root.querySelector<HTMLElement>('#labels')!
+  const list = root.querySelector<HTMLElement>('#labels-list')!
+  const errorEl = root.querySelector<HTMLElement>('#labels-error')!
+  const addBtn = root.querySelector<HTMLElement>('#labels-add')!
+  const saveBtn = root.querySelector<HTMLElement>('#labels-save')!
+  const cancelBtn = root.querySelector<HTMLElement>('#labels-cancel')!
+  const closeBtn = root.querySelector<HTMLElement>('#labels-close')!
+  const openBtn = root.querySelector<HTMLElement>('#labels-btn')!
 
   let labels: ClassDef[] = []
   let dragIndex: number | null = null
@@ -122,7 +128,7 @@ export function initLabelsModal(store: Store, onSaved: (classes: ClassDef[]) => 
   saveBtn.addEventListener('click', async () => {
     errorEl.textContent = ''
     try {
-      const saved = await api.putClasses(labels)
+      const saved = await api.putClasses(slug, labels)
       onSaved(saved)
       el.classList.remove('open')
     } catch (e) {

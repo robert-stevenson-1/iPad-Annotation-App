@@ -67,3 +67,25 @@ class ClassDefOut(BaseModel):
     name: str
     color: str
     hotkey: str | None = None
+
+
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    slug: str | None = Field(default=None, max_length=64, pattern=r"^[a-z0-9-]+$")
+
+
+class ProjectUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    archived: bool | None = None
+
+
+class ProjectOut(BaseModel):
+    id: int
+    slug: str
+    name: str
+    owner: str
+    role: str
+    created: str
+    archived: bool
+    image_count: int = 0
+    annotated_count: int = 0

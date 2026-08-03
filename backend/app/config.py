@@ -33,6 +33,11 @@ class Config:
     def tiles(self) -> Path:
         return self.tiles_dir
 
+    @property
+    def data_dir(self) -> Path:
+        # Parent of the legacy tiles dir; hosts app.db + projects/.
+        return self.tiles_dir.parent
+
 
 def _resolve(p: Path) -> Path:
     return p if p.is_absolute() else (CFG_DIR / p).resolve()
