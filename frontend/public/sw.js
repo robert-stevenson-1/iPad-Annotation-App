@@ -1,4 +1,4 @@
-const CACHE = 'annotator-shell-v5'
+const CACHE = 'annotator-shell-v6'
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (e) => {
@@ -25,7 +25,7 @@ self.addEventListener('fetch', (e) => {
 
   // Tile files are immutable and cacheable for offline re-view; every other
   // /api call stays network-only to avoid stale annotation data.
-  const isTileFile = /^\/api\/images\/.+\/file$/.test(url.pathname)
+  const isTileFile = /^\/api\/projects\/[^/]+\/images\/[^/]+\/file$/.test(url.pathname)
   if (url.pathname.startsWith('/api/')) {
     if (isTileFile) e.respondWith(cacheFirst(e.request))
     return
