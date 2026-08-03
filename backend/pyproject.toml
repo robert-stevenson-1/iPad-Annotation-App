@@ -1,6 +1,6 @@
 [project]
 name = "image-annotator"
-version = "1.1.0"
+version = "1.2.0"
 description = "ML dataset annotator backend (FastAPI)"
 requires-python = ">=3.10"
 dependencies = [
