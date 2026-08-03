@@ -1,8 +1,8 @@
 # Image Annotator
 
-Self-hosted web app for annotating microscopy image tiles with an iPad + Apple Pencil. Draws bounding boxes and freehand masks; runs over your LAN, installed as a PWA — no App Store, no cloud. Class labels come from `backend/config.yaml`, so it works for any ML labeling task.
+Self-hosted web app for annotating microscopy image tiles with an iPad + Apple Pencil. Draws bounding boxes and freehand masks; runs over your LAN, installed as a PWA — no App Store, no cloud. Work is organised into **projects**, each with its own images, labels and exports. Class labels come from `backend/config.yaml` (seeding every new project), so it works for any ML labeling task.
 
-Current state: **boxes + freehand brush masks + polygons, undo/redo, auto-save, COCO/YOLOv8-seg export, progress dashboard**. Runs via `uv`/`npm` or docker-compose.
+Current state: **multi-project workspaces, upload + drag-drop ingestion, boxes + freehand brush masks + polygons, undo/redo, auto-save, per-project COCO/YOLOv8-seg export, progress dashboard**. Runs via `uv`/`npm` or docker-compose. The schema is already user-scoped (projects have an owner + members) so real multi-user auth can be added later without a redesign.
 
 ## Quick start
 
@@ -31,12 +31,17 @@ npm install
 npm run dev
 ```
 
-## Adding images (scan-only)
+## Projects & adding images
 
-There is no upload UI. Put tile files (`.png`, `.jpg`, `.tif`, …) directly into `data/tiles/`, then either:
+The app opens on a **project list**; each project owns a `data/projects/<slug>/` directory. There is no global tiles folder. To add images to a project:
 
-- restart the backend, or
-- `curl -X POST localhost:8000/api/images/scan`
+- **Upload** button / drag & drop on the project page (`POST /api/projects/<slug>/upload`, multipart `files`) — files are uploaded one at a time and capped at **100 MB each** (larger files are skipped with a 413/notice), or
+- drop tile files directly into `data/projects/<slug>/tiles/` and hit **Scan**, or
+- `curl -X POST localhost:8000/api/projects/<slug>/images/scan`
+
+On first boot with an existing pre-project `data/{tiles,annotations,exports,classes.json}`, the app migrates that data into a project named **Default** (`data/projects/default/`), backing up the annotations and classes to `data/.migration-backup/`.
+
+Project management: **Settings** on a project page renames it, archives it, or deletes it (delete requires archiving first).
 
 Tiles are served with immutable cache headers; non-browser formats (e.g. `.tif`) are auto-converted to PNG previews.
 
@@ -53,58 +58,60 @@ Open the Queue panel to pick a tile. Pen/mouse = annotate, finger = pan/pinch.
 | Polygon | `P` | tap vertices, double-tap (or tap near the first vertex) to close |
 | Eraser | `E` | scrub to thin brush strokes, or delete a whole box/polygon it touches |
 | Class palette | `1` `2` `3` | pick active class; with something selected it re-classes it |
-| Labels | – | **Labels** header button: add, remove, rename, recolor or drag-to-reorder the class list; changes persist to `data/classes.json` |
+| Labels | – | **Labels** header button: add, remove, rename, recolor or drag-to-reorder the class list; changes persist to the project's `classes.json` |
+| Annotate | – | open an image from the project page's grid (or a deep link like `/p/<slug>/annotate?img=<id>`) |
 
-`⌘Z` undo, `⌘⇧Z` redo, `⌘S` force save, `Esc` cancels an in-progress polygon. Changes auto-save ~2s after you stop editing — the status bar shows `saved` (green), `unsaved` (amber), or an error (red), and the **Save** button saves immediately. The **Export** header button writes COCO + YOLO to `data/exports/`.
+`⌘Z` undo, `⌘⇧Z` redo, `⌘S` force save, `Esc` cancels an in-progress polygon. Changes auto-save ~2s after you stop editing — the status bar shows `saved` (green), `unsaved` (amber), or an error (red), and the **Save** button saves immediately. The **Export** header button writes COCO + YOLO to the project's `exports/` dir.
 
 ## Exporting
 
-Hit **Export** (or `POST /api/export`) after annotating. Writes to `data/exports/`:
+Hit **Export** (or `POST /api/projects/<slug>/export`) after annotating. Writes to the project's `data/projects/<slug>/exports/`:
 
 - `coco/annotations.json` — boxes as bbox, polygons as segmentation, brush strokes as RLE; tiles copied to `coco/images/`.
 - `yolo/` — per-tile labels in `yolo/labels/<image>.txt` (YOLOv8-seg normalized polygons), `classes.txt`, and a `data.yaml` (train/val split from `config.yaml`), tiles in `yolo/images/`.
 
-Everything is server-side: annotations live in `data/annotations/<image_id>.json`. Refreshing or switching devices loses nothing.
+Everything is server-side: annotations live in `data/projects/<slug>/annotations/<image_id>.json`. Refreshing or switching devices loses nothing.
 
 ## Serving the built app through the backend (prod/PWA)
 
 ```bash
 # from frontend/
 npm run build
-# restart backend; it mounts frontend/dist at /
+# restart backend; it serves the built SPA (assets + index.html fallback) at /
 uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-On the iPad, open `http://<workstation-ip>:8000` in Safari → Share → *Add to Home Screen* to install as a standalone PWA. The service worker caches the shell and lets the last-viewed tile work offline.
+On the iPad, open `http://<workstation-ip>:8000` in Safari → Share → *Add to Home Screen* to install as a standalone PWA. The service worker caches the shell and lets the last-viewed tile work offline. Deep links like `/p/<slug>/annotate` work standalone — the backend falls back to `index.html` for any non-API path.
 
 ## Configuration
 
-`backend/config.yaml` — classes (id, name, color, hotkey), dataset paths, annotator name, export split. Paths resolve relative to the file's directory. `backend/config.example.yaml` is a fully-commented template; delete `config.yaml` and restart to bootstrap from it.
+`backend/config.yaml` — classes (id, name, color, hotkey), legacy dataset paths, annotator name, export split. Paths resolve relative to the file's directory. `backend/config.example.yaml` is a fully-commented template; delete `config.yaml` and restart to bootstrap from it.
 
-Class edits made in the **Labels** UI persist to `dataset.classes_file` (default `../data/classes.json`) and **override** the `classes:` list in `config.yaml` on startup — so the committed config stays the default/seed, and your live labels survive in the gitignored `data/` dir. Deleting a class that still has annotations is blocked (delete or re-class those first).
+Class edits made in the **Labels** UI persist to the project's `<project>/classes.json` and **override** the `classes:` list in `config.yaml` for that project — so the committed config stays the default/seed for every new project, and your live labels survive in the gitignored `data/` dir. Deleting a class that still has annotations is blocked (delete or re-class those first). Project metadata (owner, members) lives in the SQLite DB `data/app.db`.
 
 ## API
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/api/images?status=pending\|annotated\|skipped` | image queue |
-| POST | `/api/images/scan` | re-scan `data/tiles` |
-| GET | `/api/images/{id}/file` | tile image (or PNG preview) |
-| GET | `/api/annotations/{id}` | annotation doc (404 if none) |
-| PUT | `/api/annotations/{id}` | save annotation doc |
-| DELETE | `/api/annotations/{id}` | clear annotations |
-| GET | `/api/classes` | class labels (config default, or `data/classes.json` override) |
-| PUT | `/api/classes` | replace the class list (rename/recolor/reorder/add/remove); blocks deleting in-use classes |
-| GET | `/api/progress` | pending/annotated/skipped counts |
-| POST | `/api/export` | write COCO + YOLO exports to `data/exports/` |
+| GET | `/api/projects` | project list |
+| POST | `/api/projects` | create project (`{name, slug?}`) |
+| GET/PATCH/DELETE | `/api/projects/{slug}` | project detail / rename+archive / delete (archive first) |
+| POST | `/api/projects/{slug}/upload` | multipart upload of tile files |
+| GET | `/api/projects/{slug}/images?status=…` | image queue |
+| POST | `/api/projects/{slug}/images/scan` | re-scan the project's tiles dir |
+| GET | `/api/projects/{slug}/images/{id}/file` | tile image (or PNG preview) |
+| GET/PUT/DELETE | `/api/projects/{slug}/annotations/{id}` | annotation doc (404 if none) |
+| GET/PUT | `/api/projects/{slug}/classes` | class labels (config seed, or project `classes.json` override) |
+| GET | `/api/projects/{slug}/progress` | pending/annotated/skipped counts |
+| POST | `/api/projects/{slug}/export` | write COCO + YOLO exports to the project's `exports/` |
 
 ## Project layout
 
 ```
 run.sh       one-command build+serve (see Quick start) or `./run.sh dev`
-backend/     FastAPI app (uv) — app/{main,config,storage,schemas}.py, app/routers/, app/export/
-frontend/    Vite + Konva (npm) — src/{api,main}.ts, src/canvas/, src/input/, src/state/, src/tools/, src/ui/
-data/        gitignored user data — tiles/, annotations/, exports/, previews/
+backend/     FastAPI app (uv) — app/{main,config,storage,schemas,db,projects,deps}.py, app/routers/, app/export/
+frontend/    Vite + Konva (npm) — src/{api,main,router,styles}.ts/.css, src/canvas/, src/input/, src/state/, src/tools/, src/ui/, src/views/
+data/        gitignored user data — app.db, projects/<slug>/{tiles,annotations,exports,classes.json}
 ```
 
 See `AGENTS.md` for developer commands and hard-won gotchas.
