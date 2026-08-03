@@ -2,6 +2,43 @@
 
 ML dataset annotator for iPad + Apple Pencil (FastAPI backend, Vite + Konva + vanilla TS frontend, no framework). Organised into **projects**: each project owns its images, annotations, classes and exports. Routes are `/p/<slug>` (dashboard) and `/p/<slug>/annotate` (canvas). Annotates microscopy image tiles with boxes + freehand masks; exports COCO/YOLO via `POST /api/projects/<slug>/export`.
 
+## Project structure
+
+```
+.
+├── run.sh                     # dev wrapper: builds frontend, runs uvicorn + vite together (EXIT-trap teardown)
+├── Dockerfile, docker-compose.yml
+├── backend/                   # FastAPI app (Python 3.10+, uv) — serves the built frontend in prod
+│   ├── pyproject.toml         # metadata + deps (uv sync)
+│   ├── config.yaml            # single config source: classes seed, legacy paths, annotator, export split
+│   ├── config.example.yaml    # commented template; copied to config.yaml on first boot
+│   ├── app/
+│   │   ├── main.py            # create_app(): lifespan, routers, /api/health, SPA catch-all → dist/
+│   │   ├── config.py          # Config dataclass + load_config()
+│   │   ├── db.py              # Database: raw stdlib sqlite3 (users, projects, project_members)
+│   │   ├── projects.py        # Project + ProjectRegistry (bootstrap/legacy migration, one Storage per project)
+│   │   ├── storage.py         # Storage: project-scoped tiles / annotations / exports / classes.json
+│   │   ├── schemas.py         # pydantic models (AnnotationDocument, ImageRecord, …)
+│   │   ├── deps.py            # FastAPI deps: get_registry / get_storage(request, slug)
+│   │   ├── routers/           # one file per API area: projects, images, annotations, classes, progress, export
+│   │   └── export/            # dataset pipeline: coco.py, yolo.py, raster.py (brush → COCO RLE)
+│   └── tests/test_api.py      # 15 API tests, each in an isolated temp data dir (never touch real data/)
+├── frontend/                  # Vite + Konva + vanilla TS SPA (no framework)
+│   ├── index.html
+│   ├── package.json, vite.config.ts (dev :5173 proxies /api → :8000), tsconfig.json
+│   └── src/
+│       ├── main.ts            # entry: styles.css + route registration
+│       ├── router.ts          # hand-rolled History-API router (/, /p/:slug, /p/:slug/annotate)
+│       ├── api.ts             # typed fetch wrappers (slug always first arg)
+│       ├── views/             # projects.ts (list), project.ts (dashboard), annotate.ts (canvas)
+│       ├── canvas/            # stage/viewport, PressureRibbon, render/serialize helpers
+│       ├── tools/             # select, box, brush, polygon, eraser, marquee + ToolManager
+│       ├── state/             # Store, Session (autosave/undo), History
+│       ├── input/pointer.ts   # pen/mouse/finger pointer router
+│       └── ui/                # palette.ts, labels.ts modal
+└── data/                      # gitignored user data: app.db, projects/<slug>/{tiles,annotations,exports,classes.json}
+```
+
 ## Commands
 
 Run from the package dir, not the repo root — or use `./run.sh` (repo root). **Prefer `./run.sh dev` for interactive work**: `run.sh` traps `EXIT` with `kill 0`, so killing the script tears down uvicorn + vite together — no dangling processes to hunt down. Avoid starting uvicorn/vite manually for dev; if you do, stop them by exact PID (see pkill gotcha below).
@@ -13,7 +50,7 @@ Backend (Python 3.10+, `uv`):
 - `uv sync` — install deps
 - `uv run uvicorn app.main:app --host 0.0.0.0 --port 8000` — dev server
   - `--host 0.0.0.0` is required for iPad/LAN access. `config.yaml`'s `server.host/port` are NOT read by the uvicorn CLI — don't rely on them.
-- `uv run pytest` or `uv run pytest tests/test_api.py -q` — tests (14 tests, isolated to a temp data dir via `create_app(config)` — never touch real `data/`)
+- `uv run pytest` or `uv run pytest tests/test_api.py -q` — tests (15 tests, isolated to a temp data dir via `create_app(config)` — never touch real `data/`)
 
 Frontend:
 - `npm install`
