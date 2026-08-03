@@ -47,6 +47,7 @@ def _write_coco(storage: Storage, docs) -> int:
     from ..export import coco
 
     out_dir = storage.exports_dir / "coco"
+    shutil.rmtree(out_dir, ignore_errors=True)
     img_dir = out_dir / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
     file_names = {}
@@ -62,6 +63,7 @@ def _write_yolo(storage: Storage, docs) -> int:
     from ..export import yolo
 
     root = storage.exports_dir / "yolo"
+    shutil.rmtree(root, ignore_errors=True)
     labels = yolo.build_yolo(docs, storage.get_classes())
     img_dir = root / "images"
     lbl_dir = root / "labels"

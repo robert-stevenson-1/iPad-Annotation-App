@@ -255,6 +255,15 @@ def test_download_dataset_zip(client):
     # the zip also persists on disk next to the exports
     assert (Path(_default_root(client)) / "exports" / "default-dataset.zip").exists()
 
+    # stale files from previous exports (e.g. old PNG-converted copies) must be
+    # cleared on regeneration, not bundled into the next zip
+    stale = Path(_default_root(client)) / "exports" / "coco" / "images" / "stale.png"
+    stale.write_bytes(b"old artifact")
+    r = client.get(f"{P}/export/download")
+    assert r.status_code == 200
+    assert "coco/images/stale.png" not in set(zipfile.ZipFile(io.BytesIO(r.content)).namelist())
+    assert not stale.exists()
+
 
 # ---- multi-project ----
 
