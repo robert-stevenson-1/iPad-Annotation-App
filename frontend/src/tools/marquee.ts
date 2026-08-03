@@ -25,13 +25,13 @@ export class MarqueeTool implements Tool {
     this.select.selectMany([]) // starting a fresh marquee clears prior selection
     this.start = p
     this.cur = p
-    const color = '#ffffff'
+    const ip = this.ctx.viewport.toImage(p.x, p.y)
     this.rect = new Konva.Rect({
-      x: p.x,
-      y: p.y,
+      x: ip.x,
+      y: ip.y,
       width: 0,
       height: 0,
-      stroke: color,
+      stroke: '#ffffff',
       strokeWidth: 1,
       strokeScaleEnabled: false,
       dash: [4, 4],
@@ -49,11 +49,14 @@ export class MarqueeTool implements Tool {
     if (!this.rect || !this.start) return
     const last = coalesced[coalesced.length - 1] ?? p
     this.cur = last
+    // Rect lives in the (scaled) ui group, so position it in image coords.
+    const a = this.ctx.viewport.toImage(Math.min(this.start.x, last.x), Math.min(this.start.y, last.y))
+    const b = this.ctx.viewport.toImage(Math.max(this.start.x, last.x), Math.max(this.start.y, last.y))
     this.rect.setAttrs({
-      x: Math.min(this.start.x, last.x),
-      y: Math.min(this.start.y, last.y),
-      width: Math.abs(last.x - this.start.x),
-      height: Math.abs(last.y - this.start.y),
+      x: a.x,
+      y: a.y,
+      width: b.x - a.x,
+      height: b.y - a.y,
     })
     this.ctx.viewport.layerRef.batchDraw()
   }

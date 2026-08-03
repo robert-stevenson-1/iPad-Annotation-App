@@ -75,8 +75,10 @@ export function ribbonFromMask(m: Mask, ctx: CanvasCtx): PressureRibbon {
   return ribbon
 }
 
-// Rebuild box nodes only.
+// Rebuild box nodes only. Any annotation nodes left directly in the
+// annotations group (from older buggy boxes) are removed so they can't ghost.
 export function renderBoxes(ctx: CanvasCtx, boxes: Box[], onRect?: (r: Konva.Rect) => void) {
+  clearOrphans(ctx)
   ctx.viewport.boxesGroup.destroyChildren()
   for (const b of boxes) {
     const rect = rectFromBox(b, ctx)
@@ -88,6 +90,7 @@ export function renderBoxes(ctx: CanvasCtx, boxes: Box[], onRect?: (r: Konva.Rec
 
 // Rebuild mask (brush stroke / polygon) nodes only.
 export function renderMasks(ctx: CanvasCtx, masks: Mask[], onNode?: (n: Konva.Shape) => void) {
+  clearOrphans(ctx)
   ctx.viewport.masksGroup.destroyChildren()
   for (const m of masks) {
     const node = m.type === 'polygon' ? polygonFromMask(m, ctx) : ribbonFromMask(m, ctx)
@@ -95,6 +98,14 @@ export function renderMasks(ctx: CanvasCtx, masks: Mask[], onNode?: (n: Konva.Sh
     ctx.viewport.masksGroup.add(node)
   }
   ctx.viewport.layerRef.batchDraw()
+}
+
+// Remove annotation nodes that live directly in the annotations group (should
+// only ever contain boxesGroup + masksGroup).
+function clearOrphans(ctx: CanvasCtx) {
+  for (const n of ctx.annotations.getChildren()) {
+    if (n !== ctx.viewport.boxesGroup && n !== ctx.viewport.masksGroup) n.destroy()
+  }
 }
 
 // Shift a mask's stored points by (dx, dy) — used when dragging a mask.

@@ -58,7 +58,7 @@ export class BoxTool implements Tool {
     const id = newId()
     r.id(id)
     r.setAttr('classId', this.ctx.store.activeClassId)
-    r.moveTo(this.ctx.annotations)
+    r.moveTo(this.ctx.viewport.boxesGroup)
     this.session.doc.boxes.push({
       id,
       class_id: this.ctx.store.activeClassId,

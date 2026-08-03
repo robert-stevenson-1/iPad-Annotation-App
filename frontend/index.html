@@ -109,6 +109,7 @@
     <div id="app">
       <header>
         <h1>Image Annotator</h1>
+        <button id="save-btn">Save</button>
         <button id="list-btn">Queue</button>
         <button id="stats-btn">Stats</button>
         <button id="scan-btn">Scan</button>
@@ -119,15 +120,14 @@
         <div id="palette"></div>
         <span class="spacer"></span>
         <button id="btn-select" title="Select (V)" class="tool-btn">Select</button>
+        <button id="btn-marquee" title="Box select (M)" class="tool-btn">Box Sel</button>
         <button id="btn-box" title="Box (B)" class="tool-btn active">Box</button>
         <button id="btn-brush" title="Brush (D)" class="tool-btn">Brush</button>
         <button id="btn-polygon" title="Polygon (P)" class="tool-btn">Polygon</button>
-        <button id="btn-marquee" title="Box select (M)" class="tool-btn">Box Sel</button>
         <button id="btn-eraser" title="Eraser (E)" class="tool-btn">Eraser</button>
         <button id="btn-delete" title="Delete selection (⌫)" class="tool-btn">Delete</button>
         <button id="undo" title="Undo (⌘Z)">↺</button>
         <button id="redo" title="Redo (⌘⇧Z)">↻</button>
-        <button id="save-btn" title="Save now (⌘S)">Save</button>
         <span id="status">idle</span>
       </nav>
       <main>
