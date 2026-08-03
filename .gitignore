@@ -18,4 +18,3 @@ data/
 
 # Playwright MCP test artifacts
 .playwright-mcp/
-polygon.png

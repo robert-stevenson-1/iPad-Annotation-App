@@ -13,7 +13,7 @@ Backend (Python 3.10+, `uv`):
 - `uv sync` — install deps
 - `uv run uvicorn app.main:app --host 0.0.0.0 --port 8000` — dev server
   - `--host 0.0.0.0` is required for iPad/LAN access. `config.yaml`'s `server.host/port` are NOT read by the uvicorn CLI — don't rely on them.
-- `uv run pytest` or `uv run pytest tests/test_api.py -q` — tests (13 tests, isolated to a temp data dir via `create_app(config)` — never touch real `data/`)
+- `uv run pytest` or `uv run pytest tests/test_api.py -q` — tests (14 tests, isolated to a temp data dir via `create_app(config)` — never touch real `data/`)
 
 Frontend:
 - `npm install`

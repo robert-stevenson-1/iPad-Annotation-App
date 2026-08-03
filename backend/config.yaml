@@ -1,11 +1,22 @@
-# ML Dataset Annotator — backend config
-# Paths are resolved relative to the directory containing this file.
+# Image Annotator — backend config.
+#
+# Paths are resolved relative to this file's directory (backend/).
+# Projects each own their data under data/projects/<slug>/{tiles,annotations,
+# exports,classes.json}; the `dataset:` paths below are the LEGACY pre-project
+# layout, used only by the one-time migration that moves them into a project
+# named "Default" on first boot. Editing them afterwards does nothing.
+#
+# Class edits made in the UI are persisted per project to <project>/classes.json
+# and OVERRIDE the `classes:` list here, which stays the seed for new projects.
 
 classes:
   - { id: 0, name: cyst,   color: "#ff3b30", hotkey: "1" }
   - { id: 1, name: debris, color: "#34c759", hotkey: "2" }
 
 dataset:
+  # LEGACY (migration only): on first boot with no projects, any tiles found
+  # here are moved into data/projects/default/ (annotations + classes.json are
+  # also backed up to data/.migration-backup/).
   tiles_dir: ../data/tiles
   annotations_dir: ../data/annotations
   exports_dir: ../data/exports
