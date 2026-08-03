@@ -91,6 +91,14 @@ header .back:hover { color: #e5e7eb; }
   border: 1px solid transparent;
 }
 .image-card:hover { border-color: #4b5563; }
+.image-card.selected { border-color: #2563eb; }
+.image-card.selected::after {
+  content: '✓'; position: absolute; top: 6px; right: 6px;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: #2563eb; color: #fff; font-size: 13px; line-height: 20px;
+  text-align: center;
+}
+.image-card { position: relative; }
 .image-card img {
   width: 100%; aspect-ratio: 1; object-fit: cover;
   display: block; background: #0b1220;

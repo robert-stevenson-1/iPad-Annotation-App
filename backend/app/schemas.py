@@ -42,6 +42,10 @@ class AnnotationDocument(BaseModel):
         return self
 
 
+class ImageDeleteRequest(BaseModel):
+    image_ids: list[str] = Field(min_length=1)
+
+
 class ImageRecord(BaseModel):
     image_id: str
     filename: Path

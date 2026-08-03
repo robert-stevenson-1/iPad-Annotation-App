@@ -28,6 +28,8 @@ const PROJECT_HTML = `
       <div class="actions">
         <button id="upload-btn">Upload</button>
         <button id="scan-btn">Scan</button>
+        <button id="select-btn">Select</button>
+        <button id="delete-btn" class="danger" disabled hidden>Delete</button>
         <button id="export-btn">Export</button>
         <button id="download-btn">Download</button>
         <button id="labels-btn">Labels</button>
@@ -82,6 +84,11 @@ export const projectView: View = {
     const settingsEl = container.querySelector<HTMLElement>('#settings')!
 
     let project: Project = { id: 0, slug, name: slug, owner: '', role: '', created: '', archived: false, image_count: 0, annotated_count: 0 }
+    let selecting = false
+    const selected = new Set<string>()
+    let gridImages: ImageRecord[] = []
+    const selectBtn = container.querySelector<HTMLButtonElement>('#select-btn')!
+    const deleteBtn = container.querySelector<HTMLButtonElement>('#delete-btn')!
 
     function setStatus(text: string, kind?: 'saved' | 'unsaved' | 'error') {
       statusEl.textContent = text
@@ -103,7 +110,7 @@ export const projectView: View = {
       }
       for (const rec of images) {
         const card = document.createElement('div')
-        card.className = 'image-card'
+        card.className = `image-card${selecting && selected.has(rec.image_id) ? ' selected' : ''}`
         card.innerHTML = `
           <img loading="lazy" src="${api.imageFileUrl(slug, rec.image_id)}" alt="" />
           <div class="meta">
@@ -111,9 +118,25 @@ export const projectView: View = {
             <div class="sub"><span class="badge ${rec.status}">${rec.status}</span> · ${rec.box_count + rec.mask_count} annotations</div>
           </div>
         `
-        card.addEventListener('click', () => navigate(`/p/${slug}/annotate?img=${rec.image_id}`))
+        card.addEventListener('click', () => {
+          if (!selecting) {
+            navigate(`/p/${slug}/annotate?img=${rec.image_id}`)
+            return
+          }
+          if (selected.has(rec.image_id)) selected.delete(rec.image_id)
+          else selected.add(rec.image_id)
+          card.classList.toggle('selected', selected.has(rec.image_id))
+          updateSelectUI()
+        })
         gridEl.append(card)
       }
+    }
+
+    function updateSelectUI() {
+      const n = selected.size
+      deleteBtn.disabled = n === 0
+      deleteBtn.textContent = n ? `Delete (${n})` : 'Delete'
+      selectBtn.textContent = selecting ? 'Done' : 'Select'
     }
 
     function renderProgress(p: Progress, classes: ClassDef[]) {
@@ -149,6 +172,7 @@ export const projectView: View = {
         ])
         project = p
         renderHeader()
+        gridImages = images
         renderGrid(images)
         renderProgress(progress, classes)
         labelsStore.classes = classes
@@ -228,6 +252,31 @@ export const projectView: View = {
       } catch (e) {
         setStatus(`scan failed: ${(e as Error).message}`, 'error')
       }
+    })
+
+    selectBtn.addEventListener('click', () => {
+      selecting = !selecting
+      if (!selecting) selected.clear()
+      deleteBtn.hidden = !selecting
+      updateSelectUI()
+      renderGrid(gridImages)
+    })
+
+    deleteBtn.addEventListener('click', async () => {
+      const n = selected.size
+      if (!n) return
+      if (!window.confirm(`Delete ${n} image${n === 1 ? '' : 's'}? This cannot be undone.`)) return
+      try {
+        const r = await api.deleteImages(slug, [...selected])
+        setStatus(`deleted ${r.deleted} image${r.deleted === 1 ? '' : 's'}`, 'saved')
+      } catch (e) {
+        setStatus(`delete failed: ${(e as Error).message}`, 'error')
+      }
+      selecting = false
+      selected.clear()
+      deleteBtn.hidden = true
+      updateSelectUI()
+      await refresh()
     })
 
     container.querySelector<HTMLElement>('#export-btn')!.addEventListener('click', async () => {

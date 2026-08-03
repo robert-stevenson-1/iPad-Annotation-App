@@ -326,3 +326,36 @@ def test_upload_size_limit(client, monkeypatch):
     # nothing was persisted, no partial file left behind
     assert client.get(f"/api/projects/{slug}/images").json() == []
     assert not list(client.app.state.registry.data_dir.glob(f"projects/{slug}/tiles/*"))
+
+
+def test_delete_images(client):
+    from pathlib import Path
+
+    slug = _create(client, "Delete Test")
+    for name in ("a.png", "b.png"):
+        r = client.post(f"/api/projects/{slug}/upload", files={"files": (name, _png_bytes(), "image/png")})
+        assert r.status_code == 200 and r.json()["uploaded"] == 1
+    imgs = client.get(f"/api/projects/{slug}/images").json()
+    assert len(imgs) == 2
+    a = next(i for i in imgs if i["filename"] == "a.png")
+    b = next(i for i in imgs if i["filename"] == "b.png")
+
+    # annotate b so we can verify its doc survives the delete of a
+    doc = {"image_id": b["image_id"], "status": "annotated",
+           "boxes": [{"id": "bx", "class_id": 0, "x": 1, "y": 1, "w": 5, "h": 5}]}
+    assert client.put(f"/api/projects/{slug}/annotations/{b['image_id']}", json=doc).status_code == 200
+
+    # unknown ids are skipped; a is removed, b stays
+    r = client.post(f"/api/projects/{slug}/images/delete", json={"image_ids": [a["image_id"], "nope"]})
+    assert r.status_code == 200 and r.json() == {"deleted": 1}
+    assert [i["image_id"] for i in client.get(f"/api/projects/{slug}/images").json()] == [b["image_id"]]
+
+    root = Path(_cfg(client).data_dir) / "projects" / slug
+    assert not (root / "tiles" / "a.png").exists()
+    assert (root / "tiles" / "b.png").exists()
+    assert not (root / "annotations" / f"{a['image_id']}.json").exists()
+    assert (root / "annotations" / f"{b['image_id']}.json").exists()
+
+    # empty list is rejected; unknown project 404s
+    assert client.post(f"/api/projects/{slug}/images/delete", json={"image_ids": []}).status_code == 422
+    assert client.post("/api/projects/nope/images/delete", json={"image_ids": ["x"]}).status_code == 404

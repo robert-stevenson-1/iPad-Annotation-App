@@ -268,6 +268,20 @@ class Storage:
             rec.updated = None
         return True
 
+    def delete_images(self, image_ids: list[str]) -> int:
+        """Delete tile files + annotation docs + previews; returns count removed."""
+        self._ensure_scanned()
+        deleted = 0
+        for image_id in image_ids:
+            rec = self._images.pop(image_id, None)
+            if rec is None:
+                continue
+            (self.tiles / rec.filename).unlink(missing_ok=True)
+            self._doc_path(image_id).unlink(missing_ok=True)
+            (self.annotations_dir / PREVIEW_DIR / f"{image_id}.png").unlink(missing_ok=True)
+            deleted += 1
+        return deleted
+
     # ---- progress ----
     def progress(self) -> dict:
         self._ensure_scanned()

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse, JSONResponse
 
 from ..deps import get_storage
-from ..schemas import ImageRecord
+from ..schemas import ImageDeleteRequest, ImageRecord
 from ..storage import Storage
 
 router = APIRouter(prefix="/api/projects/{slug}/images", tags=["images"])
@@ -23,6 +23,11 @@ def list_images(
 def rescan(slug: str, storage: Storage = Depends(get_storage)):
     total = storage.scan()
     return {"total": total}
+
+
+@router.post("/delete")
+def delete_images(slug: str, body: ImageDeleteRequest, storage: Storage = Depends(get_storage)):
+    return {"deleted": storage.delete_images(body.image_ids)}
 
 
 @router.get("/{image_id}/file")

@@ -80,7 +80,7 @@ The app opens on a **project list**; each project owns a `data/projects/<slug>/`
 
 On first boot with an existing pre-project `data/{tiles,annotations,exports,classes.json}`, the app migrates that data into a project named **Default** (`data/projects/default/`), backing up the annotations and classes to `data/.migration-backup/`.
 
-Project management: **Settings** on a project page renames it, archives it, or deletes it (delete requires archiving first).
+Project management: **Settings** on a project page renames it, archives it, or deletes it (delete requires archiving first). To remove uploaded images, hit **Select** on the project page, tap the images to mark them (✓), then **Delete** — the tile, its annotations and preview are removed.
 
 Tiles are served with immutable cache headers; non-browser formats (e.g. `.tif`) are auto-converted to PNG previews.
 
@@ -142,6 +142,7 @@ Class edits made in the **Labels** UI persist to the project's `<project>/classe
 | POST | `/api/projects/{slug}/upload` | multipart upload of tile files |
 | GET | `/api/projects/{slug}/images?status=…` | image queue |
 | POST | `/api/projects/{slug}/images/scan` | re-scan the project's tiles dir |
+| POST | `/api/projects/{slug}/images/delete` | batch-delete images (`{"image_ids":[…]}`) |
 | GET | `/api/projects/{slug}/images/{id}/file` | tile image (or PNG preview) |
 | GET/PUT/DELETE | `/api/projects/{slug}/annotations/{id}` | annotation doc (404 if none) |
 | GET/PUT | `/api/projects/{slug}/classes` | class labels (config seed, or project `classes.json` override) |

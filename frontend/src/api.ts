@@ -126,6 +126,12 @@ export const api = {
     fetch(`/api/projects/${slug}/images/scan`, { method: 'POST' }).then((r) =>
       json<{ total: number }>(r),
     ),
+  deleteImages: (slug: string, imageIds: string[]) =>
+    fetch(`/api/projects/${slug}/images/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image_ids: imageIds }),
+    }).then((r) => json<{ deleted: number }>(r)),
   exportData: (slug: string) =>
     fetch(`/api/projects/${slug}/export`, { method: 'POST' }).then((r) =>
       json<ExportSummary>(r),
