@@ -53,6 +53,7 @@ Open the Queue panel to pick a tile. Pen/mouse = annotate, finger = pan/pinch.
 | Polygon | `P` | tap vertices, double-tap (or tap near the first vertex) to close |
 | Eraser | `E` | scrub to thin brush strokes, or delete a whole box/polygon it touches |
 | Class palette | `1` `2` `3` | pick active class; with something selected it re-classes it |
+| Labels | – | **Labels** header button: add, remove, rename, recolor or drag-to-reorder the class list; changes persist to `data/classes.json` |
 
 `⌘Z` undo, `⌘⇧Z` redo, `⌘S` force save, `Esc` cancels an in-progress polygon. Changes auto-save ~2s after you stop editing — the status bar shows `saved` (green), `unsaved` (amber), or an error (red), and the **Save** button saves immediately. The **Export** header button writes COCO + YOLO to `data/exports/`.
 
@@ -78,7 +79,9 @@ On the iPad, open `http://<workstation-ip>:8000` in Safari → Share → *Add to
 
 ## Configuration
 
-`backend/config.yaml` — classes (id, name, color, hotkey), dataset paths, annotator name, export split. Paths resolve relative to the file's directory.
+`backend/config.yaml` — classes (id, name, color, hotkey), dataset paths, annotator name, export split. Paths resolve relative to the file's directory. `backend/config.example.yaml` is a fully-commented template; delete `config.yaml` and restart to bootstrap from it.
+
+Class edits made in the **Labels** UI persist to `dataset.classes_file` (default `../data/classes.json`) and **override** the `classes:` list in `config.yaml` on startup — so the committed config stays the default/seed, and your live labels survive in the gitignored `data/` dir. Deleting a class that still has annotations is blocked (delete or re-class those first).
 
 ## API
 
@@ -90,7 +93,8 @@ On the iPad, open `http://<workstation-ip>:8000` in Safari → Share → *Add to
 | GET | `/api/annotations/{id}` | annotation doc (404 if none) |
 | PUT | `/api/annotations/{id}` | save annotation doc |
 | DELETE | `/api/annotations/{id}` | clear annotations |
-| GET | `/api/classes` | class labels from config |
+| GET | `/api/classes` | class labels (config default, or `data/classes.json` override) |
+| PUT | `/api/classes` | replace the class list (rename/recolor/reorder/add/remove); blocks deleting in-use classes |
 | GET | `/api/progress` | pending/annotated/skipped counts |
 | POST | `/api/export` | write COCO + YOLO exports to `data/exports/` |
 

@@ -1,0 +1,40 @@
+# Image Annotator — example config.
+#
+# Copy this file to `config.yaml` (or delete config.yaml and restart — the app
+# bootstraps this template automatically) and edit to taste.
+#
+# All paths are resolved relative to this file's directory (backend/).
+# `data/` is gitignored: tiles, annotations, exports and the runtime class
+# override (see below) are user data, not source.
+#
+# NOTE: class edits made in the UI (add / remove / rename / recolor / reorder)
+# are persisted to `dataset.classes_file` (default ../data/classes.json) and
+# OVERRIDE the `classes:` list here at startup. This file stays the committed
+# default/seed; the data file is the live source once edited.
+
+classes:
+  - { id: 0, name: cyst,   color: "#ff3b30", hotkey: "1" }
+  - { id: 1, name: debris, color: "#34c759", hotkey: "2" }
+  # id: unique integer; stored on every box/mask. Do NOT reuse an id after
+  # deleting a class — existing annotations referencing it would break.
+  # color: hex "#rrggbb" (also used to build YOLO/COCO category colors).
+  # hotkey: optional single-key shortcut (digits 1-9 work out of the box).
+
+dataset:
+  tiles_dir: ../data/tiles          # drop image tiles here, then Scan
+  annotations_dir: ../data/annotations
+  exports_dir: ../data/exports
+  extensions: [.png, .jpg, .jpeg, .tif, .tiff]
+  classes_file: ../data/classes.json # runtime class override written by the UI
+
+annotator: robert                   # default annotator name for new docs
+
+server:
+  host: 0.0.0.0
+  port: 8000
+  # NOTE: the uvicorn CLI flags (--host/--port) are what actually bind; these
+  # are informational.
+
+export:
+  split: { train: 0.8, val: 0.2, seed: 42 }
+  yolo: { variant: v8 }

@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import os
 import tempfile
+import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
 from PIL import Image
 
-from .config import Config
+from .config import ClassDef, Config
 from .schemas import AnnotationDocument, ImageRecord
 
 PREVIEW_DIR = "previews"
@@ -22,6 +23,38 @@ def _utcnow() -> datetime:
 class Storage:
     cfg: Config
     _images: dict[str, ImageRecord] = field(default_factory=dict)
+
+    # ---- classes ----
+    # Runtime-editable class list. The committed config.yaml is the default;
+    # once the user edits classes in the UI we persist an override file that
+    # wins on the next startup.
+    def _classes_override(self) -> list[ClassDef] | None:
+        p = self.cfg.classes_file
+        if not p.exists():
+            return None
+        try:
+            raw = json.loads(p.read_text())
+        except Exception:
+            return None
+        return [ClassDef(id=int(c["id"]), name=c["name"], color=c["color"], hotkey=c.get("hotkey")) for c in raw]
+
+    def get_classes(self) -> list[ClassDef]:
+        return self._classes_override() or list(self.cfg.classes)
+
+    def save_classes(self, classes: list[ClassDef]) -> list[ClassDef]:
+        data = [{"id": c.id, "name": c.name, "color": c.color, "hotkey": c.hotkey} for c in classes]
+        p = self.cfg.classes_file
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp_fd, tmp_path = tempfile.mkstemp(dir=p.parent, suffix=".tmp")
+        try:
+            with os.fdopen(tmp_fd, "w") as f:
+                f.write(json.dumps(data, indent=2))
+            os.replace(tmp_path, p)
+        finally:
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+        self.cfg.classes = list(classes)
+        return self.get_classes()
 
     def ensure_dirs(self) -> None:
         for d in (self.cfg.tiles, self.cfg.annotations_dir, self.cfg.exports_dir,

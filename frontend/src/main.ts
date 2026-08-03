@@ -15,6 +15,7 @@ import { PolygonTool } from './tools/polygon'
 import { SelectTool } from './tools/select'
 import { ToolManager } from './tools/tool'
 import { highlightActive, renderPalette } from './ui/palette'
+import { initLabelsModal } from './ui/labels'
 
 const store = new Store()
 
@@ -293,6 +294,16 @@ async function boot() {
   renderPalette(store, (c: ClassDef) => setActiveClass(c.id))
   highlightActive(store)
   renderList()
+  initLabelsModal(store, (classes) => {
+    store.classes = classes
+    if (!store.classes.some((c) => c.id === store.activeClassId)) {
+      store.activeClassId = store.classes[0]?.id ?? -1
+    }
+    renderPalette(store, (c: ClassDef) => setActiveClass(c.id))
+    highlightActive(store)
+    onSessionChange()
+    setStatus('labels saved', 'saved')
+  })
   session.onChange = onSessionChange
   session.onStatus = refreshStatus
   if (store.images.length > 0) {

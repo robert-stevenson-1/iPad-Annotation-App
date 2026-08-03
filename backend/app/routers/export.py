@@ -35,14 +35,14 @@ def _write_coco(storage: Storage, docs, cfg: Config) -> int:
     (out_dir / "images").mkdir(parents=True, exist_ok=True)
     for d in docs:
         _copy_tile(storage, d.image_id, out_dir / "images" / f"{d.image_id}.png")
-    data = coco.build_coco(docs, cfg.classes)
+    data = coco.build_coco(docs, storage.get_classes())
     _atomic_write(out_dir / "annotations.json", __import__("json").dumps(data, indent=2))
     return len(data["annotations"])
 
 
 def _write_yolo(storage: Storage, docs, cfg: Config) -> int:
     root = cfg.exports_dir / "yolo"
-    labels = yolo.build_yolo(docs, cfg.classes)
+    labels = yolo.build_yolo(docs, storage.get_classes())
     img_dir = root / "images"
     lbl_dir = root / "labels"
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -50,8 +50,8 @@ def _write_yolo(storage: Storage, docs, cfg: Config) -> int:
     for image_id, text in labels.items():
         _copy_tile(storage, image_id, img_dir / f"{image_id}.png")
         _atomic_write(lbl_dir / f"{image_id}.txt", text)
-    _atomic_write(root / "classes.txt", "\n".join(c.name for c in cfg.classes))
-    _atomic_write(root / "data.yaml", _yaml(cfg))
+    _atomic_write(root / "classes.txt", "\n".join(c.name for c in storage.get_classes()))
+    _atomic_write(root / "data.yaml", _yaml(cfg, storage.get_classes()))
     return len(labels)
 
 
@@ -73,14 +73,14 @@ def _atomic_write(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
-def _yaml(cfg: Config) -> str:
-    names = ", ".join(f"'{c.name}'" for c in cfg.classes)
+def _yaml(cfg: Config, classes) -> str:
+    names = ", ".join(f"'{c.name}'" for c in classes)
     split = cfg.split
     return (
         f"path: {cfg.exports_dir / 'yolo'}\n"
         f"train: images\n"
         f"val: images\n"
-        f"nc: {len(cfg.classes)}\n"
+        f"nc: {len(classes)}\n"
         f"names: [{names}]\n"
         f"# split: train {split.get('train', 0.8)} / val {split.get('val', 0.2)}\n"
     )

@@ -70,6 +70,12 @@ async function json<T>(res: Response): Promise<T> {
 
 export const api = {
   getClasses: () => fetch('/api/classes').then((r) => json<ClassDef[]>(r)),
+  putClasses: (classes: ClassDef[]) =>
+    fetch('/api/classes', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(classes),
+    }).then((r) => json<ClassDef[]>(r)),
   getImages: (status?: ImageStatus) =>
     fetch(`/api/images${status ? `?status=${status}` : ''}`).then((r) => json<ImageRecord[]>(r)),
   scanImages: () =>

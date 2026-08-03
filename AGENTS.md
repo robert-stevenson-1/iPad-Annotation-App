@@ -27,9 +27,10 @@ In prod the backend mounts `frontend/dist` at `/` (only if the dir exists at sta
 ## Architecture
 
 - Two independent packages: `backend/` (uv) and `frontend/` (npm). No shared build. Backend serves the built frontend.
-- `backend/config.yaml` = single config source (classes, dataset paths, export splits). Paths resolve relative to `backend/` dir; defaults point at `../data/...`.
-- `data/` is gitignored (user data: tiles, annotations, exports, previews).
-- API: `GET /api/images?status=`, `POST /api/images/scan`, `GET /api/images/{id}/file`, `GET|PUT|DELETE /api/annotations/{id}`, `GET /api/classes`, `GET /api/progress`, `POST /api/export`.
+- `backend/config.yaml` = single config source (classes, dataset paths, export splits). Paths resolve relative to `backend/` dir; defaults point at `../data/...`. `config.example.yaml` is the commented template — `load_config()` copies it to `config.yaml` when the latter is missing (bootstrap for fresh clones/Docker).
+- Classes are runtime-editable: the **Labels** UI (`frontend/src/ui/labels.ts`) PUTs the full ordered list to `/api/classes`; `Storage.save_classes()` writes `cfg.classes_file` (`data/classes.json`) which **overrides** the committed `classes:` on startup (`Storage.get_classes()`). Deleting an in-use class is blocked server-side (422). Export/progress read `storage.get_classes()`, never `cfg.classes` directly.
+- `data/` is gitignored (user data: tiles, annotations, exports, previews, classes.json).
+- API: `GET /api/images?status=`, `POST /api/images/scan`, `GET /api/images/{id}/file`, `GET|PUT|DELETE /api/annotations/{id}`, `GET|PUT /api/classes`, `GET /api/progress`, `POST /api/export`.
 - Per-image doc: `{image_id, width, height, annotator, status, updated, boxes:[{id,class_id,x,y,w,h}], masks:[{id,class_id,type:'brush'|'polygon',points:[[x,y,pressure]...]}]}`. All coords in image pixels.
 - Frontend keeps ALL geometry in image-pixel coords inside a `viewportGroup` (zoom = group scale, pan = group position). `viewport.toImage(x,y)` converts stage→image coords.
 - Layer hierarchy: `Layer → viewportGroup → [tileImage, annotations → [boxesGroup, masksGroup], ui]`. `ui` holds in-progress previews and the Konva Transformer.

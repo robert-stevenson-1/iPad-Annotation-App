@@ -27,6 +27,7 @@ def client(tmp_path):
         annotator=cfg.annotator,
         split=cfg.split,
         yolo_variant=cfg.yolo_variant,
+        classes_file=tmp_path / "classes.json",
     )
     with TestClient(create_app(cfg)) as c:
         yield c
@@ -94,6 +95,59 @@ def test_validation_rejected(client):
 def test_classes(client):
     classes = client.get("/api/classes").json()
     assert [x["name"] for x in classes] == [c.name for c in _cfg(client).classes]
+
+
+def test_classes_put_and_override(client):
+    cfg = _cfg(client)
+    # rename + recolor + add a third class
+    payload = [
+        {"id": 0, "name": "cyst", "color": "#ff0000", "hotkey": "1"},
+        {"id": 1, "name": "debris", "color": "#00ff00", "hotkey": "2"},
+        {"id": 2, "name": "artifact", "color": "#0000ff", "hotkey": None},
+    ]
+    r = client.put("/api/classes", json=payload)
+    assert r.status_code == 200
+    saved = r.json()
+    assert [c["name"] for c in saved] == ["cyst", "debris", "artifact"]
+    assert saved[2]["hotkey"] == "3"  # auto-assigned next free digit
+
+    # override file persisted
+    assert cfg.classes_file.exists()
+    # GET reflects the override
+    assert [c["name"] for c in client.get("/api/classes").json()] == ["cyst", "debris", "artifact"]
+
+    # validation: empty list
+    assert client.put("/api/classes", json=[]).status_code == 422
+    # validation: duplicate names
+    assert client.put("/api/classes", json=[{"id": 0, "name": "x", "color": "#ff0000", "hotkey": "1"},
+                                            {"id": 1, "name": "x", "color": "#00ff00", "hotkey": "2"}]).status_code == 422
+    # validation: bad color
+    assert client.put("/api/classes", json=[{"id": 0, "name": "x", "color": "red", "hotkey": "1"}]).status_code == 422
+
+
+def test_classes_block_delete_in_use(client):
+    image_id = client.get("/api/images").json()[0]["image_id"]
+    cfg = _cfg(client)
+    doc = {
+        "image_id": image_id,
+        "status": "annotated",
+        "boxes": [{"id": "b1", "class_id": cfg.classes[0].id, "x": 10, "y": 20, "w": 80, "h": 95}],
+        "masks": [],
+    }
+    assert client.put(f"/api/annotations/{image_id}", json=doc).status_code == 200
+
+    # dropping class 0 while it has a box -> blocked with a clear message
+    payload = [{"id": 1, "name": "debris", "color": "#34c759", "hotkey": "2"}]
+    r = client.put("/api/classes", json=payload)
+    assert r.status_code == 422
+    assert "used by 1 annotations" in r.json()["detail"]
+
+    # dropping an unused class -> ok
+    payload = [{"id": 0, "name": "cyst", "color": "#ff3b30", "hotkey": "1"},
+               {"id": 1, "name": "debris", "color": "#34c759", "hotkey": "2"},
+               {"id": 2, "name": "unused", "color": "#0000ff", "hotkey": None}]
+    client.put("/api/classes", json=payload)
+    assert client.put("/api/classes", json=payload[:2]).status_code == 200
 
 
 def _cfg(client):

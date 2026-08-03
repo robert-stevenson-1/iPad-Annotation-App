@@ -27,6 +27,7 @@ class Config:
     annotator: str
     split: dict[str, float]
     yolo_variant: str
+    classes_file: Path
 
     @property
     def tiles(self) -> Path:
@@ -39,6 +40,10 @@ def _resolve(p: Path) -> Path:
 
 def load_config(path: Path | None = None) -> Config:
     path = path or (CFG_DIR / "config.yaml")
+    if not path.exists():
+        example = CFG_DIR / "config.example.yaml"
+        if example.exists():
+            path.write_text(example.read_text())
     raw: dict[str, Any] = yaml.safe_load(path.read_text())
 
     classes_raw = raw["classes"]
@@ -59,4 +64,5 @@ def load_config(path: Path | None = None) -> Config:
         annotator=raw.get("annotator", "robert"),
         split={"train": float(split.get("train", 0.8)), "val": float(split.get("val", 0.2)), "seed": int(split.get("seed", 42))},
         yolo_variant=yolo_variant,
+        classes_file=_resolve(Path(raw.get("dataset", {}).get("classes_file", "../data/classes.json"))),
     )
