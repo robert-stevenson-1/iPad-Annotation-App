@@ -2,7 +2,7 @@
 
 Self-hosted web app for annotating microscopy image tiles with an iPad + Apple Pencil. Draws bounding boxes and freehand masks; runs over your LAN, installed as a PWA — no App Store, no cloud. Work is organised into **projects**, each with its own images, labels and exports. Class labels come from `backend/config.yaml` (seeding every new project), so it works for any ML labeling task.
 
-Current state: **multi-project workspaces, upload + drag-drop ingestion, boxes + freehand brush masks + polygons, undo/redo, auto-save, per-project COCO/YOLOv8-seg export, progress dashboard**. Runs via `uv`/`npm` or docker-compose. The schema is already user-scoped (projects have an owner + members) so real multi-user auth can be added later without a redesign.
+Current state: **multi-project workspaces, upload + drag-drop ingestion, boxes + freehand brush masks + polygons, undo/redo, auto-save, per-project COCO/YOLOv8-seg export (verbatim tiles) + one-click dataset zip download, progress dashboard**. Runs via `uv`/`npm` or docker-compose. The schema is already user-scoped (projects have an owner + members) so real multi-user auth can be added later without a redesign.
 
 ## Quick start
 
