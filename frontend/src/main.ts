@@ -10,6 +10,7 @@ import { Store } from './state/store'
 import { BrushTool } from './tools/brush'
 import { BoxTool } from './tools/box'
 import { EraserTool } from './tools/eraser'
+import { MarqueeTool } from './tools/marquee'
 import { PolygonTool } from './tools/polygon'
 import { SelectTool } from './tools/select'
 import { ToolManager } from './tools/tool'
@@ -28,9 +29,11 @@ const btnBox = document.getElementById('btn-box') as HTMLButtonElement
 const btnBrush = document.getElementById('btn-brush') as HTMLButtonElement
 const btnEraser = document.getElementById('btn-eraser') as HTMLButtonElement
 const btnPolygon = document.getElementById('btn-polygon') as HTMLButtonElement
+const btnMarquee = document.getElementById('btn-marquee') as HTMLButtonElement
 const btnDelete = document.getElementById('btn-delete') as HTMLButtonElement
 const saveBtn = document.getElementById('save-btn') as HTMLButtonElement
 const scanBtn = document.getElementById('scan-btn') as HTMLButtonElement
+const exportBtn = document.getElementById('export-btn') as HTMLButtonElement
 const helpBtn = document.getElementById('help-btn') as HTMLButtonElement
 const helpEl = document.getElementById('help')!
 
@@ -54,8 +57,9 @@ const boxTool = new BoxTool(ctx, session)
 const brushTool = new BrushTool(ctx, session)
 const eraserTool = new EraserTool(ctx, session)
 const polygonTool = new PolygonTool(ctx, session)
+const marqueeTool = new MarqueeTool(ctx, session, selectTool)
 const toolManager = new ToolManager(
-  { select: selectTool, box: boxTool, brush: brushTool, eraser: eraserTool, polygon: polygonTool },
+  { select: selectTool, box: boxTool, brush: brushTool, eraser: eraserTool, polygon: polygonTool, marquee: marqueeTool },
   'box',
 )
 
@@ -159,6 +163,7 @@ function setTool(name: string) {
   btnBrush.classList.toggle('active', name === 'brush')
   btnEraser.classList.toggle('active', name === 'eraser')
   btnPolygon.classList.toggle('active', name === 'polygon')
+  btnMarquee.classList.toggle('active', name === 'marquee')
 }
 
 function setActiveClass(classId: number) {
@@ -172,6 +177,7 @@ btnBox.addEventListener('click', () => setTool('box'))
 btnBrush.addEventListener('click', () => setTool('brush'))
 btnEraser.addEventListener('click', () => setTool('eraser'))
 btnPolygon.addEventListener('click', () => setTool('polygon'))
+btnMarquee.addEventListener('click', () => setTool('marquee'))
 undoBtn.addEventListener('click', () => session.undo())
 redoBtn.addEventListener('click', () => session.redo())
 btnDelete.addEventListener('click', () => selectTool.deleteSelected())
@@ -185,6 +191,15 @@ scanBtn.addEventListener('click', async () => {
     setStatus(`scan: ${r.total} images`, 'saved')
   } catch (e) {
     setStatus(`scan failed: ${(e as Error).message}`, 'error')
+  }
+})
+exportBtn.addEventListener('click', async () => {
+  setStatus('exporting…', 'unsaved')
+  try {
+    const r = await api.exportData()
+    setStatus(`exported ${r.images} images (${r.coco_annotations} COCO, ${r.yolo_files} YOLO)`, 'saved')
+  } catch (e) {
+    setStatus(`export failed: ${(e as Error).message}`, 'error')
   }
 })
 helpBtn.addEventListener('click', () => helpEl.classList.toggle('open'))
@@ -234,6 +249,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'd') setTool('brush')
   else if (k === 'e') setTool('eraser')
   else if (k === 'p') setTool('polygon')
+  else if (k === 'm') setTool('marquee')
   else if (k === 'escape') setTool('box')
   else if (k === 'delete' || k === 'backspace') selectTool.deleteSelected()
   else {

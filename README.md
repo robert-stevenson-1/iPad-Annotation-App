@@ -46,14 +46,15 @@ Open the Queue panel to pick a tile. Pen/mouse = annotate, finger = pan/pinch.
 
 | Tool | Hotkey | Use |
 |------|--------|-----|
-| Select | `V` | tap to select (box or mask); drag a box body or mask to move, drag box handles to resize; `Delete`/`Backspace` or the Delete button removes it |
+| Select | `V` | tap to select (box or mask — thin/small ones select when you tap near them); drag a box body or mask to move, drag box handles to resize; `Delete`/`Backspace` or the Delete button removes it |
+| Box Sel | `M` | drag a rectangle to select every box/mask inside it; drag one of them to move the whole group, Delete removes them all, the class palette re-classes them together |
 | Box | `B` | drag corner-to-corner |
 | Brush | `D` | pressure-sensitive freehand stroke |
 | Polygon | `P` | tap vertices, double-tap (or tap near the first vertex) to close |
 | Eraser | `E` | scrub to thin brush strokes, or delete a whole box/polygon it touches |
 | Class palette | `1` `2` `3` | pick active class; with something selected it re-classes it |
 
-`⌘Z` undo, `⌘⇧Z` redo, `⌘S` force save, `Esc` cancels an in-progress polygon. Changes auto-save ~2s after you stop editing — the status bar shows `saved` (green), `unsaved` (amber), or an error (red), and the **Save** button saves immediately.
+`⌘Z` undo, `⌘⇧Z` redo, `⌘S` force save, `Esc` cancels an in-progress polygon. Changes auto-save ~2s after you stop editing — the status bar shows `saved` (green), `unsaved` (amber), or an error (red), and the **Save** button saves immediately. The **Export** header button writes COCO + YOLO to `data/exports/`.
 
 ## Exporting
 

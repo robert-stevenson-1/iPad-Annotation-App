@@ -54,6 +54,12 @@ export interface Progress {
   per_class: Record<string, number>
 }
 
+export interface ExportSummary {
+  images: number
+  coco_annotations: number
+  yolo_files: number
+}
+
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}))
@@ -68,6 +74,7 @@ export const api = {
     fetch(`/api/images${status ? `?status=${status}` : ''}`).then((r) => json<ImageRecord[]>(r)),
   scanImages: () =>
     fetch('/api/images/scan', { method: 'POST' }).then((r) => json<{ total: number }>(r)),
+  exportData: () => fetch('/api/export', { method: 'POST' }).then((r) => json<ExportSummary>(r)),
   getProgress: () => fetch('/api/progress').then((r) => json<Progress>(r)),
   getAnnotation: (imageId: string) =>
     fetch(`/api/annotations/${imageId}`).then((r) =>

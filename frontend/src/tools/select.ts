@@ -5,16 +5,14 @@ import { Session } from '../state/session'
 import { Tool } from './tool'
 
 // Select/move/resize/delete/class-assign for boxes AND masks (brush + polygon).
-// Boxes get the Konva Transformer for resize; masks get a dashed outline and
-// drag-to-move. Drag uses Konva's built-in drag; both respond to pen and to
-// touch that lands directly on an annotation (the pointer router skips panning
-// for those touches), so pencil and finger navigation coexist.
+// Single boxes get the Konva Transformer for resize; masks get a dashed outline
+// and drag-to-move; multiple selections (from the marquee tool) move as a group.
+// Pick tolerance is generous (probes + nearest-bbox fallback) so thin boxes are
+// selectable by tapping near them.
 export class SelectTool implements Tool {
   name = 'select'
   tr: Konva.Transformer
-  selected: Konva.Shape | null = null
-  private selectedId: string | null = null
-  private selectedKind: 'box' | 'mask' | null = null
+  selectedIds = new Set<string>()
   private outline: Konva.Rect | null = null
   private _active = false
 
@@ -27,7 +25,7 @@ export class SelectTool implements Tool {
       flipEnabled: false,
       borderStroke: '#ffffff',
       anchorStroke: '#ffffff',
-      anchorSize: 14,
+      anchorSize: 10,
       anchorCornerRadius: 4,
       boundBoxFunc: (oldBox, newBox) => {
         if (newBox.width < 8 || newBox.height < 8) return oldBox
@@ -39,61 +37,112 @@ export class SelectTool implements Tool {
 
     this.tr.on('transformstart', () => this.session.begin())
     this.tr.on('transformend', () => {
-      const r = this.selected
-      if (!(r instanceof Konva.Rect)) return
-      r.width(r.width() * r.scaleX())
-      r.height(r.height() * r.scaleY())
-      r.scaleX(1)
-      r.scaleY(1)
-      this.sync(r)
+      for (const n of this.selectedNodes()) {
+        if (n instanceof Konva.Rect) {
+          if (n.scaleX() !== 1 || n.scaleY() !== 1) {
+            n.width(n.width() * n.scaleX())
+            n.height(n.height() * n.scaleY())
+            n.scaleX(1)
+            n.scaleY(1)
+          }
+          this.sync(n)
+        } else {
+          // Transformer moved the node; bake the offset into stored points.
+          const dx = n.x()
+          const dy = n.y()
+          if (dx || dy) {
+            n.x(0)
+            n.y(0)
+            const m = this.session.doc.masks.find((m) => m.id === n.id())
+            if (m) shiftMask(m, dx, dy)
+          }
+        }
+      }
       this.session.end()
     })
   }
 
   penStart(p: Pt) {
     const node = this.pick(p)
-    this.select(node)
+    this.selectedIds = node ? new Set([node.id()]) : new Set()
+    this.refresh()
   }
 
-  // Hit-test with small probes for accuracy: try the exact point, then offsets.
+  // Hit-test with probes, then a nearest-bbox fallback for thin/small targets.
   private pick(p: Pt): Konva.Shape | null {
     const probes = [
       { x: 0, y: 0 },
       { x: 6, y: 0 }, { x: -6, y: 0 }, { x: 0, y: 6 }, { x: 0, y: -6 },
-      { x: 8, y: 8 }, { x: -8, y: 8 }, { x: 8, y: -8 }, { x: -8, y: -8 },
+      { x: 12, y: 0 }, { x: -12, y: 0 }, { x: 0, y: 12 }, { x: 0, y: -12 },
     ]
     for (const o of probes) {
       const shape = this.ctx.viewport.layerRef.getIntersection({ x: p.x + o.x, y: p.y + o.y })
-      if (shape) {
-        const parent = shape.getParent()
-        if (parent === this.ctx.boxesGroup || parent === this.ctx.masksGroup) return shape
+      if (shape && this.isAnnotation(shape)) return shape
+    }
+    let best: Konva.Shape | null = null
+    let bestDist = 20 // px; tap within this of any annotation selects it
+    for (const n of this.allAnnotations()) {
+      const d = distToRect(p, n.getClientRect())
+      if (d < bestDist) {
+        bestDist = d
+        best = n
       }
     }
-    return null
+    return best
   }
 
-  select(node: Konva.Shape | null) {
-    if (this.selected) {
-      const c = classColor(this.ctx.store.classes, this.selected.getAttr('classId'))
-      this.selected.stroke(c)
-      this.selected.strokeWidth(2)
+  private isAnnotation(shape: Konva.Shape): boolean {
+    const parent = shape.getParent()
+    return parent === this.ctx.boxesGroup || parent === this.ctx.masksGroup
+  }
+
+  private allAnnotations(): Konva.Shape[] {
+    return [
+      ...this.ctx.viewport.boxesGroup.getChildren(),
+      ...this.ctx.viewport.masksGroup.getChildren(),
+    ] as Konva.Shape[]
+  }
+
+  selectedNodes(): Konva.Shape[] {
+    const out: Konva.Shape[] = []
+    for (const id of this.selectedIds) {
+      const found =
+        this.ctx.viewport.boxesGroup.findOne(`#${id}`) ??
+        this.ctx.viewport.masksGroup.findOne(`#${id}`)
+      if (found) out.push(found as Konva.Shape)
     }
-    this.selected = node
-    this.selectedId = node ? node.id() : null
-    this.selectedKind = node && node.getParent() === this.ctx.boxesGroup ? 'box' : node ? 'mask' : null
+    return out
+  }
+
+  // Select a set of annotations by id (used by the marquee tool).
+  selectMany(ids: string[]) {
+    this.selectedIds = new Set(ids)
+    this.refresh()
+  }
+
+  private refresh() {
+    // Reset all strokes to class colors, then highlight the selection.
+    for (const n of this.allAnnotations()) {
+      const c = classColor(this.ctx.store.classes, n.getAttr('classId'))
+      n.stroke(c).strokeWidth(2)
+    }
+    const nodes = this.selectedNodes()
+    for (const n of nodes) n.stroke('#ffffff').strokeWidth(3)
 
     if (this.outline) {
       this.outline.destroy()
       this.outline = null
     }
 
-    if (node && this.selectedKind === 'box') {
-      this.tr.nodes([node as Konva.Rect])
-      node.stroke('#ffffff').strokeWidth(3)
-    } else if (node && this.selectedKind === 'mask') {
+    if (nodes.length === 1 && nodes[0].getParent() === this.ctx.boxesGroup) {
+      this.tr.nodes(nodes)
+      this.tr.resizeEnabled(true)
+    } else if (nodes.length === 1) {
       this.tr.nodes([])
-      node.stroke('#ffffff').strokeWidth(3)
-      this.showOutline(node)
+      this.showOutline(nodes[0])
+    } else if (nodes.length > 1) {
+      // Multi-select: move as a group via node drag; no Transformer.
+      this.tr.nodes([])
     } else {
       this.tr.nodes([])
     }
@@ -103,53 +152,38 @@ export class SelectTool implements Tool {
   private showOutline(node: Konva.Shape) {
     // Bounding box in viewport-group space (the outline lives in the ui group).
     const box = node.getClientRect({ relativeTo: this.ctx.viewport.group })
-    if (this.outline) {
-      this.outline.setAttrs({ x: box.x, y: box.y, width: box.width, height: box.height })
-      this.outline.moveToTop()
-    } else {
-      this.outline = new Konva.Rect({
-        x: box.x,
-        y: box.y,
-        width: box.width,
-        height: box.height,
-        stroke: '#ffffff',
-        strokeWidth: 2,
-        strokeScaleEnabled: false,
-        dash: [8, 6],
-        listening: false,
-      })
-      this.ctx.ui.add(this.outline)
-    }
+    this.outline = new Konva.Rect({
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      stroke: '#ffffff',
+      strokeWidth: 2,
+      strokeScaleEnabled: false,
+      dash: [8, 6],
+      listening: false,
+    })
+    this.ctx.ui.add(this.outline)
   }
 
-  // Re-find the selected node after a re-render (ids are stable).
+  // Re-apply the selection after a re-render (nodes are rebuilt, ids stable).
   restore() {
-    if (!this.selectedId) return
-    const found =
-      this.ctx.viewport.boxesGroup.findOne(`#${this.selectedId}`) ??
-      this.ctx.viewport.masksGroup.findOne(`#${this.selectedId}`)
-    const node = found ? (found as Konva.Shape) : null
-    if (node) {
-      this.selected = node
-      this.selectedKind = node.getParent() === this.ctx.boxesGroup ? 'box' : 'mask'
-      if (this.selectedKind === 'box') {
-        this.tr.nodes([node])
-        node.stroke('#ffffff').strokeWidth(3)
-      } else {
-        this.tr.nodes([])
-        node.stroke('#ffffff').strokeWidth(3)
-        this.showOutline(node)
-      }
-      this.ctx.viewport.layerRef.batchDraw()
-    }
+    if (this.selectedIds.size === 0) return
+    this.refresh()
   }
 
-  // Drag wiring for boxes: live Konva drag, synced on dragend.
+  // Drag wiring for boxes: live Konva drag, synced on dragend. Dragging one
+  // selected annotation moves every selected annotation together.
   wireBox(rect: Konva.Rect) {
     rect.draggable(this._active)
-    rect.on('dragstart', () => this.session.begin())
+    let startPos: { x: number; y: number }[] = []
+    rect.on('dragstart', () => {
+      this.session.begin()
+      startPos = this.selectedNodes().map((n) => ({ x: n.x(), y: n.y() }))
+    })
+    rect.on('dragmove', () => this.shiftGroup(rect, startPos))
     rect.on('dragend', () => {
-      this.sync(rect)
+      this.commitGroup()
       this.session.end()
     })
   }
@@ -158,17 +192,45 @@ export class SelectTool implements Tool {
   // by the delta and resets position (geometry lives in the points array).
   wireMask(node: Konva.Shape) {
     node.draggable(this._active)
-    node.on('dragstart', () => this.session.begin())
+    let startPos: { x: number; y: number }[] = []
+    node.on('dragstart', () => {
+      this.session.begin()
+      startPos = this.selectedNodes().map((n) => ({ x: n.x(), y: n.y() }))
+    })
+    node.on('dragmove', () => this.shiftGroup(node, startPos))
     node.on('dragend', () => {
-      const dx = node.x()
-      const dy = node.y()
-      if (dx || dy) {
-        node.x(0)
-        node.y(0)
-        const m = this.session.doc.masks.find((m) => m.id === node.id())
-        if (m) shiftMask(m, dx, dy)
-      }
+      this.commitGroup()
       this.session.end()
+    })
+  }
+
+  // After a group drag: sync box positions to the doc and bake mask offsets
+  // back into their stored points (reset node position to 0,0).
+  private commitGroup() {
+    for (const n of this.selectedNodes()) {
+      if (n instanceof Konva.Rect) {
+        this.sync(n)
+      } else {
+        const dx = n.x()
+        const dy = n.y()
+        if (dx || dy) {
+          n.x(0)
+          n.y(0)
+          const m = this.session.doc.masks.find((m) => m.id === n.id())
+          if (m) shiftMask(m, dx, dy)
+        }
+      }
+    }
+  }
+
+  // Move every selected node by the dragged node's delta from its start position.
+  private shiftGroup(dragged: Konva.Shape, startPos: { x: number; y: number }[]) {
+    const idx = this.selectedNodes().findIndex((n) => n.id() === dragged.id())
+    if (idx < 0 || !startPos[idx]) return
+    const dx = dragged.x() - startPos[idx].x
+    const dy = dragged.y() - startPos[idx].y
+    this.selectedNodes().forEach((n, i) => {
+      if (startPos[i]) n.position({ x: startPos[i].x + dx, y: startPos[i].y + dy })
     })
   }
 
@@ -183,46 +245,62 @@ export class SelectTool implements Tool {
   }
 
   applyClass(classId: number) {
-    const node = this.selected
-    if (!node) return
+    const nodes = this.selectedNodes()
+    if (nodes.length === 0) return
     this.session.begin()
-    node.setAttr('classId', classId)
-    if (this.selectedKind === 'box') {
-      const color = classColor(this.ctx.store.classes, classId)
-      node.fill(colorWithAlpha(color))
-      this.sync(node as Konva.Rect)
-    } else {
-      const m = this.session.doc.masks.find((m) => m.id === node.id())
-      if (m) m.class_id = classId
+    for (const n of nodes) {
+      n.setAttr('classId', classId)
+      if (n.getParent() === this.ctx.boxesGroup) {
+        n.fill(colorWithAlpha(classColor(this.ctx.store.classes, classId)))
+        this.sync(n as Konva.Rect)
+      } else {
+        const m = this.session.doc.masks.find((m) => m.id === n.id())
+        if (m) m.class_id = classId
+      }
     }
     this.session.end() // onChange re-renders; main calls restore()
   }
 
   deleteSelected() {
-    const node = this.selected
-    if (!node) return
+    const ids = [...this.selectedIds]
+    if (ids.length === 0) return
     this.session.begin()
-    if (this.selectedKind === 'box') {
-      this.session.doc.boxes = this.session.doc.boxes.filter((b) => b.id !== node.id())
-    } else {
-      this.session.doc.masks = this.session.doc.masks.filter((m) => m.id !== node.id())
-    }
-    this.select(null)
+    this.session.doc.boxes = this.session.doc.boxes.filter((b) => !ids.includes(b.id))
+    this.session.doc.masks = this.session.doc.masks.filter((m) => !ids.includes(m.id))
+    this.selectedIds = new Set()
+    this.refresh()
     this.session.end()
   }
 
   onActivate() {
+    this.enableDragging()
+  }
+
+  onDeactivate() {
+    this.disableDragging()
+    this.selectedIds = new Set()
+    this.refresh()
+  }
+
+  // Make annotation nodes draggable (used by select AND marquee tools).
+  enableDragging() {
     this._active = true
     this.tr.listening(true)
     this.ctx.boxesGroup.getChildren().forEach((n) => n.draggable(true))
     this.ctx.masksGroup.getChildren().forEach((n) => n.draggable(true))
   }
 
-  onDeactivate() {
+  disableDragging() {
     this._active = false
     this.tr.listening(false)
     this.ctx.boxesGroup.getChildren().forEach((n) => n.draggable(false))
     this.ctx.masksGroup.getChildren().forEach((n) => n.draggable(false))
-    this.select(null)
   }
+}
+
+// Screen-space distance from a point to a rectangle (0 when inside).
+function distToRect(p: Pt, rect: { x: number; y: number; width: number; height: number }): number {
+  const dx = Math.max(rect.x - p.x, 0, p.x - (rect.x + rect.width))
+  const dy = Math.max(rect.y - p.y, 0, p.y - (rect.y + rect.height))
+  return Math.hypot(dx, dy)
 }

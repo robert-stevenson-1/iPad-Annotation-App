@@ -112,6 +112,7 @@
         <button id="list-btn">Queue</button>
         <button id="stats-btn">Stats</button>
         <button id="scan-btn">Scan</button>
+        <button id="export-btn">Export</button>
         <button id="help-btn">Help</button>
       </header>
       <nav class="toolbar">
@@ -121,6 +122,7 @@
         <button id="btn-box" title="Box (B)" class="tool-btn active">Box</button>
         <button id="btn-brush" title="Brush (D)" class="tool-btn">Brush</button>
         <button id="btn-polygon" title="Polygon (P)" class="tool-btn">Polygon</button>
+        <button id="btn-marquee" title="Box select (M)" class="tool-btn">Box Sel</button>
         <button id="btn-eraser" title="Eraser (E)" class="tool-btn">Eraser</button>
         <button id="btn-delete" title="Delete selection (⌫)" class="tool-btn">Delete</button>
         <button id="undo" title="Undo (⌘Z)">↺</button>
@@ -142,6 +144,7 @@
           <div class="row"><span class="k">Finger tap</span> select an annotation (Select tool)</div>
           <h3>Tools</h3>
           <div class="row"><span class="k">Select (V)</span> pick, move, resize or delete annotations; drag a box body or mask to move it</div>
+          <div class="row"><span class="k">Box Sel (M)</span> drag a rectangle to select every box/mask inside it, then move/delete/re-class them together</div>
           <div class="row"><span class="k">Box (B)</span> drag corner-to-corner to draw a box</div>
           <div class="row"><span class="k">Brush (D)</span> pressure-sensitive freehand stroke</div>
           <div class="row"><span class="k">Polygon (P)</span> tap vertices, double-tap or tap near the first vertex to close</div>
@@ -154,6 +157,7 @@
           <h3>Workflow</h3>
           <div class="row"><span class="k">Queue</span> browse images</div>
           <div class="row"><span class="k">Scan</span> look for new images in the tiles folder</div>
+          <div class="row"><span class="k">Export</span> write COCO + YOLO datasets to data/exports/</div>
           <div class="row"><span class="k">Stats</span> annotation counts per class</div>
           <div class="row"><span class="k">Status</span> changes auto-save ~2s after you stop; the colored status shows if it's saved</div>
         </div>
