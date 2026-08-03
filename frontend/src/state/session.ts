@@ -24,7 +24,7 @@ export class Session {
   onChange?: () => void
   onStatus?: (s: string) => void
 
-  constructor(image: ImageRecord, existing: AnnotationDoc | null) {
+  constructor(private slug: string, image: ImageRecord, existing: AnnotationDoc | null) {
     this.doc = existing ?? emptyDoc(image)
   }
 
@@ -84,7 +84,7 @@ export class Session {
     try {
       this.doc.status =
         this.doc.boxes.length || this.doc.masks.length ? 'annotated' : 'pending'
-      await api.putAnnotation(this.doc)
+      await api.putAnnotation(this.slug, this.doc)
       this._dirty = false
       this.onStatus?.('saved')
     } catch (e) {
