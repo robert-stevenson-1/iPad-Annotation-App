@@ -59,11 +59,13 @@
         font-size: 13px; min-width: 220px; box-shadow: 0 4px 16px rgba(0,0,0,.4);
       }
       #stats:not(.open) { display: none; }
-      #stats h2 { margin: 0 0 8px; font-size: 14px; }
+      #stats h2 { margin: 0 0 6px; font-size: 14px; }
       #stats .row { display: flex; justify-content: space-between; padding: 2px 0; }
       #stats .row .k { color: #9ca3af; }
       #stats .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
       #stats .close { float: right; background: none; border: 0; color: #9ca3af; font-size: 14px; cursor: pointer; }
+      #stats h2 { margin: 0 0 6px; font-size: 14px; }
+      #stats h2:not(:first-of-type) { margin-top: 12px; border-top: 1px solid #374151; padding-top: 10px; }
       .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; }
       .badge.annotated { background: #065f46; }
       .badge.pending { background: #1d4ed8; }

@@ -71,8 +71,10 @@ export class PolygonTool implements Tool {
     if (!this.preview) {
       const color = classColor(this.ctx.store.classes, this.ctx.store.activeClassId)
       this.preview = new Konva.Line({
-        stroke: color,
-        strokeWidth: 2,
+        // Slightly thicker than the committed outline and translucent so the
+        // image underneath stays visible while verifying placement.
+        stroke: color + '88',
+        strokeWidth: 3,
         strokeScaleEnabled: false,
         dash: [8, 6],
         listening: false,

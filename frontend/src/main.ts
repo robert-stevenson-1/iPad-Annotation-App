@@ -210,7 +210,28 @@ document.getElementById('list-btn')!.addEventListener('click', () => {
 
 async function openStats() {
   const p = await api.getProgress()
-  const rows = [
+  const swatches = store.classes
+    .map((c) => `<span class="swatch" style="background:${c.color}"></span>`)
+    .join('')
+
+  // Current image section (from the live session doc, not the API).
+  const rec = store.current
+  const perClass: number[] = []
+  for (const c of store.classes) {
+    const boxes = session.doc.boxes.filter((b) => b.class_id === c.id).length
+    const masks = session.doc.masks.filter((m) => m.class_id === c.id).length
+    perClass.push(boxes + masks)
+  }
+  const imgRows: [string, string][] = rec
+    ? [
+        ['annotations', String(session.doc.boxes.length + session.doc.masks.length)],
+        ['boxes', String(session.doc.boxes.length)],
+        ['masks', String(session.doc.masks.length)],
+        ...store.classes.map((c, i) => [c.name, String(perClass[i])] as [string, string]),
+      ]
+    : [['no image loaded', '—']]
+
+  const rows: [string, string][] = [
     ['total', String(p.total)],
     ['annotated', String(p.annotated)],
     ['pending', String(p.pending)],
@@ -220,12 +241,15 @@ async function openStats() {
     const n = p.per_class[String(c.id)] ?? 0
     rows.push([c.name, String(n)])
   }
-  const swatches = store.classes
-    .map((c) => `<span class="swatch" style="background:${c.color}"></span>`)
-    .join('')
+
+  const section = (title: string, data: [string, string][]) =>
+    `<h2>${title}</h2>` +
+    data.map(([k, v]) => `<div class="row"><span class="k">${k}</span><span>${v}</span></div>`).join('')
+
   statsEl.innerHTML =
-    `<button class="close">✕</button><h2>${swatches}Progress</h2>` +
-    rows.map(([k, v]) => `<div class="row"><span class="k">${k}</span><span>${v}</span></div>`).join('')
+    `<button class="close">✕</button>` +
+    section(`Progress ${swatches}`, rows) +
+    section(rec ? `Current · ${rec.filename}` : 'Current image', imgRows)
   statsEl.classList.add('open')
   statsEl.querySelector('.close')!.addEventListener('click', () => statsEl.classList.remove('open'))
 }
