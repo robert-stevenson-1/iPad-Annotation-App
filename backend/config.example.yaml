@@ -4,13 +4,18 @@
 # bootstraps this template automatically) and edit to taste.
 #
 # All paths are resolved relative to this file's directory (backend/).
-# `data/` is gitignored: tiles, annotations, exports and the runtime class
-# override (see below) are user data, not source.
+# `data/` is gitignored: app.db, projects/, tiles, annotations, exports and the
+# runtime class overrides are user data, not source.
+#
+# Projects each own their data under data/projects/<slug>/{tiles,annotations,
+# exports,classes.json}; the `dataset:` paths below are the LEGACY pre-project
+# layout, used only by the one-time migration that moves them into a project
+# named "Default" on first boot. Editing them afterwards does nothing.
 #
 # NOTE: class edits made in the UI (add / remove / rename / recolor / reorder)
-# are persisted to `dataset.classes_file` (default ../data/classes.json) and
-# OVERRIDE the `classes:` list here at startup. This file stays the committed
-# default/seed; the data file is the live source once edited.
+# are persisted per project to <project>/classes.json and OVERRIDE the
+# `classes:` list here. This file stays the committed default/seed for every
+# newly created project; the project file is the live source once edited.
 
 classes:
   - { id: 0, name: cyst,   color: "#ff3b30", hotkey: "1" }
@@ -21,11 +26,15 @@ classes:
   # hotkey: optional single-key shortcut (digits 1-9 work out of the box).
 
 dataset:
-  tiles_dir: ../data/tiles          # drop image tiles here, then Scan
+  # LEGACY (migration only): drop-in pre-project data dirs. On first boot with
+  # no projects in data/app.db, any tiles found here are moved into
+  # data/projects/default/ (annotations + classes.json are also backed up to
+  # data/.migration-backup/). After that, per-project paths are used.
+  tiles_dir: ../data/tiles
   annotations_dir: ../data/annotations
   exports_dir: ../data/exports
   extensions: [.png, .jpg, .jpeg, .tif, .tiff]
-  classes_file: ../data/classes.json # runtime class override written by the UI
+  classes_file: ../data/classes.json
 
 annotator: robert                   # default annotator name for new docs
 
