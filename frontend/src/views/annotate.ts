@@ -56,7 +56,17 @@ const ANNOTATE_HTML = `
     <div id="stage-container"></div>
     <div id="prev-thumb" class="preview-thumb"><img alt="previous image" draggable="false"></div>
     <div id="next-thumb" class="preview-thumb"><img alt="next image" draggable="false"></div>
-    <div id="list"></div>
+    <div id="list">
+      <div id="list-sort">
+        <select id="list-sort-by" title="Sort queue">
+          <option value="name">Name</option>
+          <option value="modified">Modified</option>
+        </select>
+        <button id="list-sort-order" title="Toggle sort direction">↑</button>
+        <span class="count" id="list-count"></span>
+      </div>
+      <div id="list-rows"></div>
+    </div>
     <div id="stats"></div>
     <div id="labels" class="modal">
       <button class="close" id="labels-close">✕</button>
@@ -127,6 +137,11 @@ export const annotateView: View = {
     const store = new Store()
     const stageEl = container.querySelector<HTMLElement>('#stage-container')!
     const listEl = container.querySelector<HTMLElement>('#list')!
+    const sortByEl = container.querySelector<HTMLSelectElement>('#list-sort-by')!
+    const sortOrderEl = container.querySelector<HTMLButtonElement>('#list-sort-order')!
+    let sortOrder: 'asc' | 'desc' = localStorage.getItem('annotate.sort.order') === 'desc' ? 'desc' : 'asc'
+    sortByEl.value = localStorage.getItem('annotate.sort.by') === 'modified' ? 'modified' : 'name'
+    sortOrderEl.textContent = sortOrder === 'asc' ? '↑' : '↓'
     const statsEl = container.querySelector<HTMLElement>('#stats')!
     const statusEl = container.querySelector<HTMLElement>('#status')!
     const titleEl = container.querySelector<HTMLElement>('#project-title')!
@@ -407,6 +422,12 @@ export const annotateView: View = {
     })
 
     async function loadImage(rec: ImageRecord) {
+      // Flush pending edits and drop the stale annCache entry for the outgoing
+      // image before switching, so the prev preview re-fetches the saved doc.
+      if (store.current && store.current.image_id !== rec.image_id) {
+        await session.save()
+        annCache.delete(store.current.image_id)
+      }
       store.current = rec
       updateNavButtons()
       listEl.classList.remove('open')
@@ -432,7 +453,8 @@ export const annotateView: View = {
     }
 
     function renderList() {
-      listEl.innerHTML = ''
+      const rowsEl = listEl.querySelector<HTMLElement>('#list-rows')!
+      rowsEl.innerHTML = ''
       for (const rec of store.images) {
         const row = document.createElement('div')
         row.className = 'tile-row'
@@ -444,9 +466,20 @@ export const annotateView: View = {
         badge.textContent = rec.status
         row.append(meta, badge)
         row.addEventListener('click', () => loadImage(rec))
-        listEl.append(row)
+        rowsEl.append(row)
       }
+      listEl.querySelector<HTMLElement>('#list-count')!.textContent = `${store.images.length} images`
       updateNavButtons()
+    }
+
+    async function reloadImages() {
+      try {
+        store.images = await api.getImages(slug, undefined, sortByEl.value as 'name' | 'modified', sortOrder)
+      } catch (e) {
+        setStatus(`load failed: ${(e as Error).message}`, 'error')
+        return
+      }
+      renderList()
     }
 
     function setTool(name: string) {
@@ -481,7 +514,7 @@ export const annotateView: View = {
       setStatus('scanning…', 'unsaved')
       try {
         const r = await api.scanImages(slug)
-        store.images = await api.getImages(slug)
+        store.images = await api.getImages(slug, undefined, sortByEl.value as 'name' | 'modified', sortOrder)
         renderList()
         setStatus(`scan: ${r.total} images`, 'saved')
       } catch (e) {
@@ -585,6 +618,16 @@ export const annotateView: View = {
     container.querySelector<HTMLElement>('#list-btn')!.addEventListener('click', () => {
       listEl.classList.toggle('open')
     })
+    sortByEl.addEventListener('change', () => {
+      localStorage.setItem('annotate.sort.by', sortByEl.value)
+      void reloadImages()
+    })
+    sortOrderEl.addEventListener('click', () => {
+      sortOrder = sortOrder === 'asc' ? 'desc' : 'asc'
+      localStorage.setItem('annotate.sort.order', sortOrder)
+      sortOrderEl.textContent = sortOrder === 'asc' ? '↑' : '↓'
+      void reloadImages()
+    })
     container.querySelector<HTMLElement>('#projects-btn')!.addEventListener('click', () =>
       navigate(`/p/${slug}`),
     )
@@ -670,7 +713,7 @@ export const annotateView: View = {
       const wantId = new URLSearchParams(location.search).get('img')
       try {
         store.classes = await api.getClasses(slug)
-        store.images = await api.getImages(slug)
+        store.images = await api.getImages(slug, undefined, sortByEl.value as 'name' | 'modified', sortOrder)
       } catch (e) {
         setStatus(`API error: ${(e as Error).message}`)
         return
