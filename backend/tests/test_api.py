@@ -481,3 +481,79 @@ def test_predict_unreachable(client, monkeypatch):
     r = client.post(f"{P}/predict/{image_id}")
     assert r.status_code == 502
     assert "unreachable" in r.json()["detail"]
+
+
+# ---- SAM segmentation ----
+
+def test_sam_url_roundtrip(client):
+    slug = _create(client, "Sam Test")
+    p = client.patch(f"/api/projects/{slug}", json={"sam_url": "http://10.0.0.5:8002"}).json()
+    assert p["sam_url"] == "http://10.0.0.5:8002"
+    assert client.get(f"/api/projects/{slug}").json()["sam_url"] == "http://10.0.0.5:8002"
+
+
+def test_segment_requires_url(client):
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
+    r = client.post(f"{P}/segment/{image_id}", json={"class_id": 0, "box": [10, 10, 60, 60]})
+    assert r.status_code == 409
+    assert "no SAM server" in r.json()["detail"]
+
+
+def test_segment_maps_masks(client, monkeypatch):
+    from app.routers import segment as seg_mod
+
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
+    client.patch(f"{P}", json={"sam_url": "http://sam:8002"})
+
+    captured = {}
+
+    def fake_forward(url, data, filename, body):
+        captured["body"] = body
+        return {
+            "width": 512,
+            "height": 512,
+            "masks": [
+                {"score": 0.91, "points": [[10.0, 10.0], [20.0, 10.0], [15.0, 25.0]]},
+                {"score": 0.5, "points": [[0.0, 0.0], [1.0, 0.0]]},  # dropped: <3 points
+            ],
+        }
+
+    monkeypatch.setattr(seg_mod, "_forward", fake_forward)
+    r = client.post(f"{P}/segment/{image_id}", json={"class_id": 1, "box": [10, 10, 60, 60]})
+    assert r.status_code == 200
+    out = r.json()
+    assert out["masks"] == [
+        {"class_id": 1, "conf": 0.91, "points": [[10.0, 10.0], [20.0, 10.0], [15.0, 25.0]]}
+    ]
+    assert out["unmapped"] == []
+    assert captured["body"].box == [10, 10, 60, 60]
+
+
+def test_segment_validates_prompts(client):
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
+    client.patch(f"{P}", json={"sam_url": "http://sam:8002"})
+
+    r = client.post(f"{P}/segment/{image_id}", json={"class_id": 0})  # no prompt
+    assert r.status_code == 422
+
+    r = client.post(f"{P}/segment/{image_id}", json={"class_id": 0, "box": [10, 10, 500, 700]})
+    assert r.status_code == 422  # outside image bounds
+
+    r = client.post(f"{P}/segment/{image_id}", json={"class_id": 0, "box": [20, 20, 10, 10]})
+    assert r.status_code == 422  # degenerate box
+
+    r = client.post(f"{P}/segment/{image_id}", json={"class_id": 999, "box": [10, 10, 60, 60]})
+    assert r.status_code == 422  # unknown class
+
+
+def test_segment_unreachable(client, monkeypatch):
+    from app.routers import segment as seg_mod
+
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
+    client.patch(f"{P}", json={"sam_url": "http://sam:8002"})
+
+    import urllib.error
+    monkeypatch.setattr(seg_mod, "_forward", lambda *a: (_ for _ in ()).throw(urllib.error.URLError("refused")))
+    r = client.post(f"{P}/segment/{image_id}", json={"class_id": 0, "box": [10, 10, 60, 60]})
+    assert r.status_code == 502
+    assert "unreachable" in r.json()["detail"]

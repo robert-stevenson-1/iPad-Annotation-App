@@ -45,7 +45,8 @@ class Database:
                     owner_id INTEGER NOT NULL REFERENCES users(id),
                     created TEXT NOT NULL,
                     archived INTEGER NOT NULL DEFAULT 0,
-                    yolo_url TEXT
+                    yolo_url TEXT,
+                    sam_url TEXT
                 );
                 CREATE TABLE IF NOT EXISTS project_members (
                     project_id INTEGER NOT NULL REFERENCES projects(id),
@@ -60,6 +61,8 @@ class Database:
             cols = {r["name"] for r in conn.execute("PRAGMA table_info(projects)")}
             if "yolo_url" not in cols:
                 conn.execute("ALTER TABLE projects ADD COLUMN yolo_url TEXT")
+            if "sam_url" not in cols:
+                conn.execute("ALTER TABLE projects ADD COLUMN sam_url TEXT")
 
     def ensure_local_user(self) -> int:
         with self._conn() as conn:
@@ -110,6 +113,7 @@ class Database:
         name: str | None = None,
         archived: bool | None = None,
         yolo_url: str | None = None,
+        sam_url: str | None = None,
     ) -> dict[str, Any] | None:
         sets, args = [], []
         if name is not None:
@@ -121,6 +125,9 @@ class Database:
         if yolo_url is not None:
             sets.append("yolo_url = ?")
             args.append(yolo_url)
+        if sam_url is not None:
+            sets.append("sam_url = ?")
+            args.append(sam_url)
         if sets:
             args.append(slug)
             with self._conn() as conn:

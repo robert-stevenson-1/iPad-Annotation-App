@@ -63,6 +63,7 @@ export interface Project {
   created: string
   archived: boolean
   yolo_url: string | null
+  sam_url: string | null
   image_count: number
   annotated_count: number
 }
@@ -94,6 +95,13 @@ export interface PredictionResult {
   unmapped: string[]
 }
 
+export interface SegmentPrompt {
+  class_id: number
+  box?: [number, number, number, number]
+  points?: [number, number][]
+  point_labels?: number[]
+}
+
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}))
@@ -115,7 +123,7 @@ export const api = {
       body: JSON.stringify(body),
     }).then((r) => json<Project>(r)),
   getProject: (slug: string) => fetch(`/api/projects/${slug}`).then((r) => json<Project>(r)),
-  updateProject: (slug: string, body: { name?: string; archived?: boolean; yolo_url?: string }) =>
+  updateProject: (slug: string, body: { name?: string; archived?: boolean; yolo_url?: string; sam_url?: string }) =>
     fetch(`/api/projects/${slug}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -168,6 +176,12 @@ export const api = {
     fetch(`/api/projects/${slug}/predict/${imageId}`, { method: 'POST' }).then((r) =>
       json<PredictionResult>(r),
     ),
+  segmentImage: (slug: string, imageId: string, body: SegmentPrompt) =>
+    fetch(`/api/projects/${slug}/segment/${imageId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => json<PredictionResult>(r)),
   getProgress: (slug: string) =>
     fetch(`/api/projects/${slug}/progress`).then((r) => json<Progress>(r)),
   getAnnotation: (slug: string, imageId: string) =>
