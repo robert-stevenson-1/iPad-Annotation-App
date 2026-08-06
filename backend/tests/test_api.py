@@ -80,7 +80,8 @@ def test_image_list_and_file(client):
     assert first["status"] == "pending"
     r = client.get(f"{P}/images/{first['image_id']}/file")
     assert r.status_code == 200
-    assert r.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert r.headers["cache-control"] == "public, max-age=0, must-revalidate"
+    assert r.headers["etag"]
 
 
 def test_annotation_lifecycle(client):
@@ -359,6 +360,34 @@ def test_delete_images(client):
     # empty list is rejected; unknown project 404s
     assert client.post(f"/api/projects/{slug}/images/delete", json={"image_ids": []}).status_code == 422
     assert client.post("/api/projects/nope/images/delete", json={"image_ids": ["x"]}).status_code == 404
+
+
+def test_folder_edits_picked_up_without_scan(client):
+    """Files added/removed directly in the tiles dir (not via the UI) must
+    appear/disappear on the next read — no Scan button, no restart."""
+    from pathlib import Path
+
+    slug = _create(client, "Folder Edit Test")
+    r = client.post(f"/api/projects/{slug}/upload", files={"files": ("old.png", _png_bytes(), "image/png")})
+    assert r.status_code == 200 and r.json()["uploaded"] == 1
+    assert len(client.get(f"/api/projects/{slug}/images").json()) == 1
+
+    tiles = Path(_cfg(client).data_dir) / "projects" / slug / "tiles"
+    (tiles / "old.png").unlink()  # "deleted via the folder"
+    Image.fromarray(np.zeros((32, 48, 3), dtype=np.uint8)).save(tiles / "new.png")  # "added via the folder"
+    Image.fromarray(np.zeros((20, 20, 3), dtype=np.uint8)).save(tiles / "old.png")  # same-name re-upload
+
+    imgs = client.get(f"/api/projects/{slug}/images").json()
+    assert [i["filename"] for i in imgs] == ["new.png", "old.png"]
+    by_name = {i["filename"]: i for i in imgs}
+    assert (by_name["new.png"]["width"], by_name["new.png"]["height"]) == (48, 32)
+    assert (by_name["old.png"]["width"], by_name["old.png"]["height"]) == (20, 20)
+
+    # the same-name re-upload serves the NEW bytes (48x32, not the old 64x64)
+    r = client.get(f"/api/projects/{slug}/images/{by_name['old.png']['image_id']}/file")
+    assert r.status_code == 200
+    with Image.open(io.BytesIO(r.content)) as im:
+        assert im.size == (20, 20)
 
 
 # ---- YOLO prediction ----

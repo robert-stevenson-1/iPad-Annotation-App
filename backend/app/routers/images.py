@@ -43,5 +43,10 @@ def image_file(slug: str, image_id: str, storage: Storage = Depends(get_storage)
     return FileResponse(
         path,
         media_type="image/png" if path.suffix.lower() == ".png" else "application/octet-stream",
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        # Revalidation (no immutable): same-name re-uploads must not serve
+        # stale bytes from a long-lived cache.
+        headers={
+            "Cache-Control": "public, max-age=0, must-revalidate",
+            "ETag": f'"{path.stat().st_mtime_ns}"',
+        },
     )

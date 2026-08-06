@@ -42,6 +42,7 @@ class Storage:
     project: Project | None = None
     _images: dict[str, ImageRecord] = field(default_factory=dict)
     _scanned: bool = False
+    _dir_sig: tuple | None = None
 
     @property
     def tiles(self) -> Path:
@@ -98,8 +99,21 @@ class Storage:
                   self.annotations_dir / PREVIEW_DIR):
             d.mkdir(parents=True, exist_ok=True)
 
+    def _tiles_sig(self) -> tuple | None:
+        """(mtime, size) of the tiles dir — changes on add/remove/rename."""
+        try:
+            st = self.tiles.stat()
+        except FileNotFoundError:
+            return None
+        return (st.st_mtime, st.st_size)
+
     def _ensure_scanned(self) -> None:
-        if not self._scanned:
+        sig = self._tiles_sig()
+        # ponytail: re-scan on dir-signature change so files added/removed via
+        # the folder show up without a restart or the Scan button. Covers
+        # add/remove/rename; in-place byte edits of an existing file miss it
+        # (switch to per-file stat if that ever matters).
+        if not self._scanned or sig != self._dir_sig:
             self.scan()
 
     def scan(self) -> int:
@@ -125,6 +139,7 @@ class Storage:
             )
         self._images = index
         self._scanned = True
+        self._dir_sig = self._tiles_sig()
         return len(index)
 
     def ingest_uploads(self, files: list[Any]) -> list[str]:
