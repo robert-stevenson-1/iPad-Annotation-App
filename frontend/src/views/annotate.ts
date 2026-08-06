@@ -1,5 +1,5 @@
 import Konva from 'konva'
-import { ClassDef, ImageRecord, api } from '../api'
+import { AnnotationDoc, ClassDef, ImageRecord, api } from '../api'
 import { CanvasCtx } from '../canvas/context'
 import { renderBoxes, renderMasks } from '../canvas/serialize'
 import { createStage } from '../canvas/stage'
@@ -48,6 +48,7 @@ const ANNOTATE_HTML = `
     <button id="undo" title="Undo (⌘Z)">↺</button>
     <button id="redo" title="Redo (⌘⇧Z)">↻</button>
     <button id="preview-btn" title="Prev/Next previews" class="tool-btn">Preview</button>
+    <button id="ann-btn" title="Show annotations in previews" class="tool-btn" hidden>Ann</button>
     <input type="range" id="preview-size" min="64" max="256" step="8" title="Preview size" hidden>
     <span id="status">idle</span>
   </nav>
@@ -111,6 +112,7 @@ const ANNOTATE_HTML = `
       <div class="row"><span class="k">AI</span> set the YOLO inference server URL, then run predictions on the current image — results are added as normal annotations you can edit or delete</div>
       <div class="row"><span class="k">Stats</span> annotation counts per class</div>
       <div class="row"><span class="k">Labels</span> add, remove, rename, recolor or drag-to-reorder labels</div>
+      <div class="row"><span class="k">Preview / Ann</span> show prev/next image thumbnails, optionally with their annotations overlaid</div>
       <div class="row"><span class="k">Status</span> changes auto-save ~2s after you stop; the colored status shows if it's saved</div>
     </div>
   </main>
@@ -138,6 +140,7 @@ export const annotateView: View = {
     const btnMarquee = container.querySelector<HTMLButtonElement>('#btn-marquee')!
     const btnDelete = container.querySelector<HTMLButtonElement>('#btn-delete')!
     const previewBtn = container.querySelector<HTMLButtonElement>('#preview-btn')!
+    const annBtn = container.querySelector<HTMLButtonElement>('#ann-btn')!
     const previewSize = container.querySelector<HTMLInputElement>('#preview-size')!
     const prevThumb = container.querySelector<HTMLElement>('#prev-thumb')!
     const nextThumb = container.querySelector<HTMLElement>('#next-thumb')!
@@ -256,20 +259,83 @@ export const annotateView: View = {
       for (const t of [prevThumb, nextThumb]) t.style.width = t.style.height = `${px}px`
     }
 
+    // Neighbor annotation docs, cached per mount so back/forth navigation
+    // only fetches each image once.
+    const annCache = new Map<string, AnnotationDoc | null>()
+
+    async function renderThumb(el: HTMLElement, rec: ImageRecord | undefined) {
+      el.innerHTML = ''
+      el.classList.toggle('on', !!rec)
+      if (!rec) return
+      const url = api.imageFileUrl(slug, rec.image_id)
+      if (!annEnabled) {
+        const img = document.createElement('img')
+        img.src = url
+        img.draggable = false
+        el.append(img)
+        return
+      }
+      let doc = annCache.get(rec.image_id)
+      if (doc === undefined) {
+        try {
+          doc = await api.getAnnotation(slug, rec.image_id)
+        } catch {
+          doc = null
+        }
+        annCache.set(rec.image_id, doc)
+      }
+      const canvas = document.createElement('canvas')
+      el.append(canvas)
+      const img = new Image()
+      img.onload = () => {
+        canvas.width = img.naturalWidth
+        canvas.height = img.naturalHeight
+        const g = canvas.getContext('2d')!
+        g.drawImage(img, 0, 0)
+        if (doc) drawAnnOverlay(g, doc)
+      }
+      img.src = url
+    }
+
+    function drawAnnOverlay(g: CanvasRenderingContext2D, doc: AnnotationDoc) {
+      const color = (classId: number) =>
+        store.classes.find((c) => c.id === classId)?.color ?? '#9ca3af'
+      for (const b of doc.boxes) {
+        g.fillStyle = color(b.class_id) + '33'
+        g.strokeStyle = color(b.class_id)
+        g.lineWidth = 2
+        g.fillRect(b.x, b.y, b.w, b.h)
+        g.strokeRect(b.x, b.y, b.w, b.h)
+      }
+      for (const m of doc.masks) {
+        if (m.points.length < 2) continue
+        const c = color(m.class_id)
+        g.beginPath()
+        g.moveTo(m.points[0][0], m.points[0][1])
+        for (const [x, y] of m.points.slice(1)) g.lineTo(x, y)
+        if (m.type === 'polygon') {
+          g.closePath()
+          g.fillStyle = c + '33'
+          g.fill()
+        }
+        g.strokeStyle = c
+        g.lineWidth = 2
+        g.stroke()
+      }
+    }
+
     function updatePreviews(i: number) {
       if (!previewEnabled) return
-      const set = (el: HTMLElement, rec: ImageRecord | undefined) => {
-        const img = el.querySelector('img')!
-        el.classList.toggle('on', !!rec)
-        if (rec) img.src = api.imageFileUrl(slug, rec.image_id)
-      }
-      set(prevThumb, store.images[i - 1])
-      set(nextThumb, store.images[i + 1])
+      void renderThumb(prevThumb, store.images[i - 1])
+      void renderThumb(nextThumb, store.images[i + 1])
     }
 
     let previewEnabled = localStorage.getItem('annotate.preview.enabled') === '1'
+    let annEnabled = localStorage.getItem('annotate.preview.annotations') === '1'
     previewBtn.classList.toggle('active', previewEnabled)
+    annBtn.classList.toggle('active', annEnabled)
     previewSize.hidden = !previewEnabled
+    annBtn.hidden = !previewEnabled
     previewSize.value = localStorage.getItem('annotate.preview.size') ?? '128'
     applyPreviewSize(Number(previewSize.value))
     previewBtn.addEventListener('click', () => {
@@ -277,6 +343,7 @@ export const annotateView: View = {
       localStorage.setItem('annotate.preview.enabled', previewEnabled ? '1' : '0')
       previewBtn.classList.toggle('active', previewEnabled)
       previewSize.hidden = !previewEnabled
+      annBtn.hidden = !previewEnabled
       if (!previewEnabled) {
         prevThumb.classList.remove('on')
         nextThumb.classList.remove('on')
@@ -286,6 +353,15 @@ export const annotateView: View = {
           : -1
         updatePreviews(i)
       }
+    })
+    annBtn.addEventListener('click', () => {
+      annEnabled = !annEnabled
+      localStorage.setItem('annotate.preview.annotations', annEnabled ? '1' : '0')
+      annBtn.classList.toggle('active', annEnabled)
+      const i = store.current
+        ? store.images.findIndex((r) => r.image_id === store.current!.image_id)
+        : -1
+      updatePreviews(i)
     })
     previewSize.addEventListener('input', () => {
       localStorage.setItem('annotate.preview.size', previewSize.value)
