@@ -23,6 +23,8 @@ const ANNOTATE_HTML = `
   <header>
     <button class="back" id="projects-btn" title="Back to projects">← Projects</button>
     <h1 id="project-title"></h1>
+    <button id="prev-img" title="Previous image (←)">←</button>
+    <button id="next-img" title="Next image (→)">→</button>
     <button id="save-btn">Save</button>
     <button id="list-btn">Queue</button>
     <button id="stats-btn">Stats</button>
@@ -94,6 +96,7 @@ const ANNOTATE_HTML = `
       <div class="row"><span class="k">Delete (⌫)</span> remove the selected annotation</div>
       <h3>Shortcuts</h3>
       <div class="row"><span class="k">⌘Z / ⌘⇧Z</span> undo / redo</div>
+      <div class="row"><span class="k">← / →</span> previous / next image</div>
       <div class="row"><span class="k">⌘S</span> save now</div>
       <div class="row"><span class="k">Esc</span> cancel an in-progress polygon</div>
       <h3>Workflow</h3>
@@ -131,6 +134,8 @@ export const annotateView: View = {
     const btnMarquee = container.querySelector<HTMLButtonElement>('#btn-marquee')!
     const btnDelete = container.querySelector<HTMLButtonElement>('#btn-delete')!
     const saveBtn = container.querySelector<HTMLButtonElement>('#save-btn')!
+    const prevImgBtn = container.querySelector<HTMLButtonElement>('#prev-img')!
+    const nextImgBtn = container.querySelector<HTMLButtonElement>('#next-img')!
     const scanBtn = container.querySelector<HTMLButtonElement>('#scan-btn')!
     const exportBtn = container.querySelector<HTMLButtonElement>('#export-btn')!
     const downloadBtn = container.querySelector<HTMLButtonElement>('#download-btn')!
@@ -223,8 +228,24 @@ export const annotateView: View = {
       updateUndoButtons()
     }
 
+    function loadAdjacent(delta: number) {
+      if (!store.current) return
+      const i = store.images.findIndex((r) => r.image_id === store.current!.image_id)
+      const rec = store.images[i + delta]
+      if (rec) loadImage(rec)
+    }
+
+    function updateNavButtons() {
+      const i = store.current
+        ? store.images.findIndex((r) => r.image_id === store.current!.image_id)
+        : -1
+      prevImgBtn.disabled = i <= 0
+      nextImgBtn.disabled = i < 0 || i >= store.images.length - 1
+    }
+
     async function loadImage(rec: ImageRecord) {
       store.current = rec
+      updateNavButtons()
       listEl.classList.remove('open')
       setStatus(`loading ${rec.filename}`)
       let existing = null
@@ -262,6 +283,7 @@ export const annotateView: View = {
         row.addEventListener('click', () => loadImage(rec))
         listEl.append(row)
       }
+      updateNavButtons()
     }
 
     function setTool(name: string) {
@@ -286,6 +308,8 @@ export const annotateView: View = {
     btnEraser.addEventListener('click', () => setTool('eraser'))
     btnPolygon.addEventListener('click', () => setTool('polygon'))
     btnMarquee.addEventListener('click', () => setTool('marquee'))
+    prevImgBtn.addEventListener('click', () => loadAdjacent(-1))
+    nextImgBtn.addEventListener('click', () => loadAdjacent(1))
     undoBtn.addEventListener('click', () => session.undo())
     redoBtn.addEventListener('click', () => session.redo())
     btnDelete.addEventListener('click', () => selectTool.deleteSelected())
@@ -468,6 +492,8 @@ export const annotateView: View = {
       else if (k === 'e') setTool('eraser')
       else if (k === 'p') setTool('polygon')
       else if (k === 'm') setTool('marquee')
+      else if (k === 'arrowleft') loadAdjacent(-1)
+      else if (k === 'arrowright') loadAdjacent(1)
       else if (k === 'escape') setTool('box')
       else if (k === 'delete' || k === 'backspace') selectTool.deleteSelected()
       else {
