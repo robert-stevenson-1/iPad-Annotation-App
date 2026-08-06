@@ -47,10 +47,14 @@ const ANNOTATE_HTML = `
     <button id="btn-delete" title="Delete selection (⌫)" class="tool-btn">Delete</button>
     <button id="undo" title="Undo (⌘Z)">↺</button>
     <button id="redo" title="Redo (⌘⇧Z)">↻</button>
+    <button id="preview-btn" title="Prev/Next previews" class="tool-btn">Preview</button>
+    <input type="range" id="preview-size" min="64" max="256" step="8" title="Preview size" hidden>
     <span id="status">idle</span>
   </nav>
   <main>
     <div id="stage-container"></div>
+    <div id="prev-thumb" class="preview-thumb"><img alt="previous image" draggable="false"></div>
+    <div id="next-thumb" class="preview-thumb"><img alt="next image" draggable="false"></div>
     <div id="list"></div>
     <div id="stats"></div>
     <div id="labels" class="modal">
@@ -133,6 +137,10 @@ export const annotateView: View = {
     const btnPolygon = container.querySelector<HTMLButtonElement>('#btn-polygon')!
     const btnMarquee = container.querySelector<HTMLButtonElement>('#btn-marquee')!
     const btnDelete = container.querySelector<HTMLButtonElement>('#btn-delete')!
+    const previewBtn = container.querySelector<HTMLButtonElement>('#preview-btn')!
+    const previewSize = container.querySelector<HTMLInputElement>('#preview-size')!
+    const prevThumb = container.querySelector<HTMLElement>('#prev-thumb')!
+    const nextThumb = container.querySelector<HTMLElement>('#next-thumb')!
     const saveBtn = container.querySelector<HTMLButtonElement>('#save-btn')!
     const prevImgBtn = container.querySelector<HTMLButtonElement>('#prev-img')!
     const nextImgBtn = container.querySelector<HTMLButtonElement>('#next-img')!
@@ -241,7 +249,48 @@ export const annotateView: View = {
         : -1
       prevImgBtn.disabled = i <= 0
       nextImgBtn.disabled = i < 0 || i >= store.images.length - 1
+      updatePreviews(i)
     }
+
+    function applyPreviewSize(px: number) {
+      for (const t of [prevThumb, nextThumb]) t.style.width = t.style.height = `${px}px`
+    }
+
+    function updatePreviews(i: number) {
+      if (!previewEnabled) return
+      const set = (el: HTMLElement, rec: ImageRecord | undefined) => {
+        const img = el.querySelector('img')!
+        el.classList.toggle('on', !!rec)
+        if (rec) img.src = api.imageFileUrl(slug, rec.image_id)
+      }
+      set(prevThumb, store.images[i - 1])
+      set(nextThumb, store.images[i + 1])
+    }
+
+    let previewEnabled = localStorage.getItem('annotate.preview.enabled') === '1'
+    previewBtn.classList.toggle('active', previewEnabled)
+    previewSize.hidden = !previewEnabled
+    previewSize.value = localStorage.getItem('annotate.preview.size') ?? '128'
+    applyPreviewSize(Number(previewSize.value))
+    previewBtn.addEventListener('click', () => {
+      previewEnabled = !previewEnabled
+      localStorage.setItem('annotate.preview.enabled', previewEnabled ? '1' : '0')
+      previewBtn.classList.toggle('active', previewEnabled)
+      previewSize.hidden = !previewEnabled
+      if (!previewEnabled) {
+        prevThumb.classList.remove('on')
+        nextThumb.classList.remove('on')
+      } else {
+        const i = store.current
+          ? store.images.findIndex((r) => r.image_id === store.current!.image_id)
+          : -1
+        updatePreviews(i)
+      }
+    })
+    previewSize.addEventListener('input', () => {
+      localStorage.setItem('annotate.preview.size', previewSize.value)
+      applyPreviewSize(Number(previewSize.value))
+    })
 
     async function loadImage(rec: ImageRecord) {
       store.current = rec

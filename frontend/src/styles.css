@@ -135,6 +135,23 @@ header .back:hover { color: #e5e7eb; }
 #stage-container { position: absolute; inset: 0; }
 #stage-container canvas { touch-action: none; }
 
+.preview-thumb {
+  position: absolute; top: 8px; z-index: 5;
+  width: 128px; height: 128px;
+  border-radius: 6px; overflow: hidden;
+  border: 1px solid rgba(255,255,255,.25);
+  box-shadow: 0 2px 12px rgba(0,0,0,.5);
+  background: #111827;
+  pointer-events: none;
+  display: none;
+}
+.preview-thumb.on { display: block; }
+.preview-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+#prev-thumb { left: 8px; }
+#next-thumb { right: 8px; }
+
+#preview-size { width: 90px; margin: 0 6px; vertical-align: middle; }
+
 #list {
   position: absolute; inset: 0; overflow-y: auto; padding: 8px;
   background: #1f2937; z-index: 10;
