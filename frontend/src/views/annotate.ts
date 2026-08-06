@@ -288,22 +288,41 @@ export const annotateView: View = {
       el.append(canvas)
       const img = new Image()
       img.onload = () => {
-        canvas.width = img.naturalWidth
-        canvas.height = img.naturalHeight
+        // Contain-fit into the thumb box (canvas is sized to the display box,
+        // not the image's intrinsic size, so the whole tile stays visible).
+        const dpr = window.devicePixelRatio || 1
+        const box = el.clientWidth
+        canvas.width = box * dpr
+        canvas.height = box * dpr
         const g = canvas.getContext('2d')!
-        g.drawImage(img, 0, 0)
-        if (doc) drawAnnOverlay(g, doc)
+        g.setTransform(dpr, 0, 0, dpr, 0, 0)
+        g.fillStyle = '#111827'
+        g.fillRect(0, 0, box, box)
+        const s = Math.min(box / img.naturalWidth, box / img.naturalHeight)
+        const w = img.naturalWidth * s
+        const h = img.naturalHeight * s
+        const ox = (box - w) / 2
+        const oy = (box - h) / 2
+        g.drawImage(img, ox, oy, w, h)
+        if (doc) {
+          g.save()
+          g.translate(ox, oy)
+          g.scale(s, s)
+          drawAnnOverlay(g, doc, s)
+          g.restore()
+        }
       }
       img.src = url
     }
 
-    function drawAnnOverlay(g: CanvasRenderingContext2D, doc: AnnotationDoc) {
+    function drawAnnOverlay(g: CanvasRenderingContext2D, doc: AnnotationDoc, scale: number) {
       const color = (classId: number) =>
         store.classes.find((c) => c.id === classId)?.color ?? '#9ca3af'
+      const lw = 2 / scale // keep strokes ~2 display px at any zoom
       for (const b of doc.boxes) {
         g.fillStyle = color(b.class_id) + '33'
         g.strokeStyle = color(b.class_id)
-        g.lineWidth = 2
+        g.lineWidth = lw
         g.fillRect(b.x, b.y, b.w, b.h)
         g.strokeRect(b.x, b.y, b.w, b.h)
       }
@@ -319,7 +338,7 @@ export const annotateView: View = {
           g.fill()
         }
         g.strokeStyle = c
-        g.lineWidth = 2
+        g.lineWidth = lw
         g.stroke()
       }
     }
@@ -366,6 +385,13 @@ export const annotateView: View = {
     previewSize.addEventListener('input', () => {
       localStorage.setItem('annotate.preview.size', previewSize.value)
       applyPreviewSize(Number(previewSize.value))
+      // Re-render so the canvas internal resolution tracks the new box size.
+      if (previewEnabled && annEnabled) {
+        const i = store.current
+          ? store.images.findIndex((r) => r.image_id === store.current!.image_id)
+          : -1
+        updatePreviews(i)
+      }
     })
 
     async function loadImage(rec: ImageRecord) {
