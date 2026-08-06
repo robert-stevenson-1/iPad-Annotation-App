@@ -29,6 +29,9 @@ def predict(
         raise HTTPException(
             409, "no YOLO server configured for this project — set the URL in the Predict dialog"
         )
+    url = project.yolo_url
+    if not url.startswith(("http://", "https://")):
+        url = f"http://{url}"
     rec = storage.get_image(image_id)
     if rec is None:
         raise HTTPException(404, "image not found")
@@ -37,7 +40,7 @@ def predict(
         raise HTTPException(404, "image file unavailable")
 
     try:
-        result = _forward(project.yolo_url, path.read_bytes(), path.name)
+        result = _forward(url, path.read_bytes(), path.name)
     except (urllib.error.URLError, TimeoutError) as e:
         raise HTTPException(502, f"YOLO server unreachable: {e}")
     if not isinstance(result, dict):

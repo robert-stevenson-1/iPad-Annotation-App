@@ -338,6 +338,22 @@ export const annotateView: View = {
         aiStatus.textContent = 'no image loaded'
         return
       }
+      // Auto-save the URL if the user edited it since the last save.
+      const url = aiUrl.value.trim()
+      if (url !== (yoloUrl ?? '')) {
+        aiStatus.textContent = 'saving URL…'
+        try {
+          const p = await api.updateProject(slug, { yolo_url: url })
+          yoloUrl = p.yolo_url
+        } catch (e) {
+          aiStatus.textContent = `save failed: ${(e as Error).message}`
+          return
+        }
+      }
+      if (!yoloUrl) {
+        aiStatus.textContent = 'no YOLO server URL set — enter one above and click Predict'
+        return
+      }
       aiStatus.textContent = 'predicting…'
       try {
         const r = await api.predict(slug, rec.image_id)
