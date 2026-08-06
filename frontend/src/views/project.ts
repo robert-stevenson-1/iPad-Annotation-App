@@ -29,6 +29,7 @@ const PROJECT_HTML = `
         <button id="upload-btn">Upload</button>
         <button id="scan-btn">Scan</button>
         <button id="select-btn">Select</button>
+        <button id="select-all-btn" hidden>Select all</button>
         <button id="delete-btn" class="danger" disabled hidden>Delete</button>
         <button id="export-btn">Export</button>
         <button id="download-btn">Download</button>
@@ -88,6 +89,7 @@ export const projectView: View = {
     const selected = new Set<string>()
     let gridImages: ImageRecord[] = []
     const selectBtn = container.querySelector<HTMLButtonElement>('#select-btn')!
+    const selectAllBtn = container.querySelector<HTMLButtonElement>('#select-all-btn')!
     const deleteBtn = container.querySelector<HTMLButtonElement>('#delete-btn')!
 
     function setStatus(text: string, kind?: 'saved' | 'unsaved' | 'error') {
@@ -137,6 +139,7 @@ export const projectView: View = {
       deleteBtn.disabled = n === 0
       deleteBtn.textContent = n ? `Delete (${n})` : 'Delete'
       selectBtn.textContent = selecting ? 'Done' : 'Select'
+      selectAllBtn.textContent = n === gridImages.length ? 'Deselect all' : 'Select all'
     }
 
     function renderProgress(p: Progress, classes: ClassDef[]) {
@@ -258,6 +261,14 @@ export const projectView: View = {
       selecting = !selecting
       if (!selecting) selected.clear()
       deleteBtn.hidden = !selecting
+      selectAllBtn.hidden = !selecting
+      updateSelectUI()
+      renderGrid(gridImages)
+    })
+
+    selectAllBtn.addEventListener('click', () => {
+      if (selected.size === gridImages.length) selected.clear()
+      else gridImages.forEach((rec) => selected.add(rec.image_id))
       updateSelectUI()
       renderGrid(gridImages)
     })
@@ -275,6 +286,7 @@ export const projectView: View = {
       selecting = false
       selected.clear()
       deleteBtn.hidden = true
+      selectAllBtn.hidden = true
       updateSelectUI()
       await refresh()
     })
