@@ -262,12 +262,32 @@ export const annotateView: View = {
     // Neighbor annotation docs, cached per mount so back/forth navigation
     // only fetches each image once.
     const annCache = new Map<string, AnnotationDoc | null>()
+    // Per-element render counter: renderThumb awaits the doc fetch, so a newer
+    // call can supersede an in-flight one — the stale call must not append.
+    const renderSeq = new Map<HTMLElement, number>()
 
     async function renderThumb(el: HTMLElement, rec: ImageRecord | undefined) {
-      el.innerHTML = ''
+      const seq = (renderSeq.get(el) ?? 0) + 1
+      renderSeq.set(el, seq)
       el.classList.toggle('on', !!rec)
       if (!rec) return
       const url = api.imageFileUrl(slug, rec.image_id)
+      let doc: AnnotationDoc | null = null
+      if (annEnabled) {
+        const cached = annCache.get(rec.image_id)
+        if (cached !== undefined) {
+          doc = cached
+        } else {
+          try {
+            doc = await api.getAnnotation(slug, rec.image_id)
+          } catch {
+            doc = null
+          }
+          annCache.set(rec.image_id, doc)
+        }
+      }
+      if (renderSeq.get(el) !== seq) return // superseded by a newer render
+      el.innerHTML = ''
       if (!annEnabled) {
         const img = document.createElement('img')
         img.src = url
@@ -275,35 +295,46 @@ export const annotateView: View = {
         el.append(img)
         return
       }
-      let doc = annCache.get(rec.image_id)
-      if (doc === undefined) {
-        try {
-          doc = await api.getAnnotation(slug, rec.image_id)
-        } catch {
-          doc = null
-        }
-        annCache.set(rec.image_id, doc)
-      }
       const canvas = document.createElement('canvas')
       el.append(canvas)
       const img = new Image()
       img.onload = () => {
-        canvas.width = img.naturalWidth
-        canvas.height = img.naturalHeight
+        if (renderSeq.get(el) !== seq) return
+        // Contain-fit into the thumb box (canvas is sized to the display box,
+        // not the image's intrinsic size, so the whole tile stays visible).
+        const dpr = window.devicePixelRatio || 1
+        const box = el.clientWidth
+        canvas.width = box * dpr
+        canvas.height = box * dpr
         const g = canvas.getContext('2d')!
-        g.drawImage(img, 0, 0)
-        if (doc) drawAnnOverlay(g, doc)
+        g.setTransform(dpr, 0, 0, dpr, 0, 0)
+        g.fillStyle = '#111827'
+        g.fillRect(0, 0, box, box)
+        const s = Math.min(box / img.naturalWidth, box / img.naturalHeight)
+        const w = img.naturalWidth * s
+        const h = img.naturalHeight * s
+        const ox = (box - w) / 2
+        const oy = (box - h) / 2
+        g.drawImage(img, ox, oy, w, h)
+        if (doc) {
+          g.save()
+          g.translate(ox, oy)
+          g.scale(s, s)
+          drawAnnOverlay(g, doc, s)
+          g.restore()
+        }
       }
       img.src = url
     }
 
-    function drawAnnOverlay(g: CanvasRenderingContext2D, doc: AnnotationDoc) {
+    function drawAnnOverlay(g: CanvasRenderingContext2D, doc: AnnotationDoc, scale: number) {
       const color = (classId: number) =>
         store.classes.find((c) => c.id === classId)?.color ?? '#9ca3af'
+      const lw = 2 / scale // keep strokes ~2 display px at any zoom
       for (const b of doc.boxes) {
         g.fillStyle = color(b.class_id) + '33'
         g.strokeStyle = color(b.class_id)
-        g.lineWidth = 2
+        g.lineWidth = lw
         g.fillRect(b.x, b.y, b.w, b.h)
         g.strokeRect(b.x, b.y, b.w, b.h)
       }
@@ -319,7 +350,7 @@ export const annotateView: View = {
           g.fill()
         }
         g.strokeStyle = c
-        g.lineWidth = 2
+        g.lineWidth = lw
         g.stroke()
       }
     }
@@ -366,6 +397,13 @@ export const annotateView: View = {
     previewSize.addEventListener('input', () => {
       localStorage.setItem('annotate.preview.size', previewSize.value)
       applyPreviewSize(Number(previewSize.value))
+      // Re-render so the canvas internal resolution tracks the new box size.
+      if (previewEnabled && annEnabled) {
+        const i = store.current
+          ? store.images.findIndex((r) => r.image_id === store.current!.image_id)
+          : -1
+        updatePreviews(i)
+      }
     })
 
     async function loadImage(rec: ImageRecord) {
