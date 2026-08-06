@@ -160,10 +160,12 @@ export const annotateView: View = {
         return (
           shape.getParent() === ctx.boxesGroup ||
           shape.getParent() === ctx.masksGroup ||
-          shape.getParent() === selectTool.tr
+          shape.getParent() === selectTool.tr ||
+          shape.getParent() === selectTool.handlesGroup
         )
       },
     })
+    viewport.onZoom = () => selectTool.rebuildHandles()
     void router
 
     let tileImage: Konva.Image | null = null

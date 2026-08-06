@@ -17,6 +17,7 @@ export class Viewport {
   private gesture?: { prevDist: number; prevMid: { x: number; y: number } }
   private minScale = 0.05
   private maxScale = 16
+  onZoom?: () => void
 
   readonly boxesGroup: Konva.Group
   readonly masksGroup: Konva.Group
@@ -98,6 +99,7 @@ export class Viewport {
     const worldY = (mid.y - this.group.y()) / oldScale
     this.group.scale({ x: s, y: s })
     this.group.position(this.clampPos(mid.x - worldX * s, mid.y - worldY * s))
+    this.onZoom?.()
   }
 
   private clampPos(x: number, y: number) {

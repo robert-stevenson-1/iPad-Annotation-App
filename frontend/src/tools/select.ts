@@ -1,4 +1,5 @@
 import Konva from 'konva'
+import { Mask } from '../api'
 import { CanvasCtx, Pt } from '../canvas/context'
 import { classColor, colorWithAlpha, shiftMask } from '../canvas/serialize'
 import { Session } from '../state/session'
@@ -7,6 +8,7 @@ import { Tool } from './tool'
 // Select/move/resize/delete/class-assign for boxes AND masks (brush + polygon).
 // Single boxes get the Konva Transformer for resize; masks get a dashed outline
 // and drag-to-move; multiple selections (from the marquee tool) move as a group.
+// A selected polygon also gets draggable vertex handles so it can be reshaped.
 // Pick tolerance is generous (probes + nearest-bbox fallback) so thin boxes are
 // selectable by tapping near them.
 export class SelectTool implements Tool {
@@ -15,6 +17,11 @@ export class SelectTool implements Tool {
   selectedIds = new Set<string>()
   private outline: Konva.Rect | null = null
   private _active = false
+  // Vertex/midpoint handles for the selected polygon, in the ui group
+  // (image coords). Handles are only rebuilt when the target changes.
+  readonly handlesGroup: Konva.Group
+  private handlesMaskId: string | null = null
+  private handlesNode: Konva.Line | null = null
 
   constructor(
     private ctx: CanvasCtx,
@@ -34,6 +41,9 @@ export class SelectTool implements Tool {
       listening: false,
     })
     ctx.ui.add(this.tr)
+
+    this.handlesGroup = new Konva.Group({ name: 'polygon-handles' })
+    ctx.ui.add(this.handlesGroup)
 
     this.tr.on('transformstart', () => this.session.begin())
     this.tr.on('transformend', () => {
@@ -146,6 +156,7 @@ export class SelectTool implements Tool {
     } else {
       this.tr.nodes([])
     }
+    this.syncHandles()
     this.ctx.viewport.layerRef.batchDraw()
   }
 
@@ -164,6 +175,74 @@ export class SelectTool implements Tool {
       listening: false,
     })
     this.ctx.ui.add(this.outline)
+  }
+
+  // Show vertex handles when exactly one polygon mask is selected; hide them
+  // otherwise. Handles are rebuilt only when the target mask or its Konva node
+  // changed (re-renders replace nodes), so a drag starting on a handle isn't
+  // interrupted by a rebuild.
+  private syncHandles() {
+    const nodes = this.selectedNodes()
+    const single = nodes.length === 1 ? nodes[0] : null
+    const polygon = single && single.getParent() === this.ctx.masksGroup
+      ? this.session.doc.masks.find((m) => m.id === single!.id() && m.type === 'polygon')
+      : null
+    if (!polygon || !single) {
+      this.destroyHandles()
+      return
+    }
+    if (this.handlesMaskId !== polygon.id || this.handlesNode !== single) {
+      this.destroyHandles()
+      this.buildHandles(polygon, single as Konva.Line)
+    }
+  }
+
+  private buildHandles(mask: Mask, line: Konva.Line) {
+    this.handlesMaskId = mask.id
+    this.handlesNode = line
+    const r = 8 / this.ctx.viewport.group.scaleX() // constant screen size
+    for (let i = 0; i < mask.points.length; i++) {
+      const [x, y] = mask.points[i]
+      const c = new Konva.Circle({
+        x,
+        y,
+        radius: r,
+        fill: '#ffffff',
+        stroke: '#111827',
+        strokeWidth: 1.5,
+        strokeScaleEnabled: false,
+        draggable: true,
+      })
+      this.wireVertex(c, i)
+      this.handlesGroup.add(c)
+    }
+  }
+
+  private wireVertex(c: Konva.Circle, i: number) {
+    c.on('dragstart', () => this.session.begin())
+    c.on('dragmove', () => {
+      const m = this.session.doc.masks.find((mm) => mm.id === this.handlesMaskId)
+      if (!m || !this.handlesNode) return
+      m.points[i] = [Math.round(c.x()), Math.round(c.y())]
+      const pts = this.handlesNode.points()
+      pts[i * 2] = c.x()
+      pts[i * 2 + 1] = c.y()
+      this.handlesNode.points(pts)
+      this.ctx.viewport.layerRef.batchDraw()
+    })
+    c.on('dragend', () => this.session.end())
+  }
+
+  destroyHandles() {
+    this.handlesGroup.destroyChildren()
+    this.handlesMaskId = null
+    this.handlesNode = null
+  }
+
+  // Force a rebuild (e.g. after zoom, to keep handles screen-sized).
+  rebuildHandles() {
+    this.destroyHandles()
+    this.syncHandles()
   }
 
   // Re-apply the selection after a re-render (nodes are rebuilt, ids stable).
