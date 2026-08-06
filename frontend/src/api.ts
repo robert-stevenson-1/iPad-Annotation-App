@@ -62,6 +62,7 @@ export interface Project {
   role: string
   created: string
   archived: boolean
+  yolo_url: string | null
   image_count: number
   annotated_count: number
 }
@@ -93,7 +94,7 @@ export const api = {
       body: JSON.stringify(body),
     }).then((r) => json<Project>(r)),
   getProject: (slug: string) => fetch(`/api/projects/${slug}`).then((r) => json<Project>(r)),
-  updateProject: (slug: string, body: { name?: string; archived?: boolean }) =>
+  updateProject: (slug: string, body: { name?: string; archived?: boolean; yolo_url?: string }) =>
     fetch(`/api/projects/${slug}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
