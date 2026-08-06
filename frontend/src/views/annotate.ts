@@ -330,7 +330,7 @@ export const annotateView: View = {
     function drawAnnOverlay(g: CanvasRenderingContext2D, doc: AnnotationDoc, scale: number) {
       const color = (classId: number) =>
         store.classes.find((c) => c.id === classId)?.color ?? '#9ca3af'
-      const lw = 2 / scale // keep strokes ~2 display px at any zoom
+      const lw = 1 / scale // keep strokes ~1 display px (thin) at any zoom
       for (const b of doc.boxes) {
         g.fillStyle = color(b.class_id) + '33'
         g.strokeStyle = color(b.class_id)

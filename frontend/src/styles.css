@@ -146,7 +146,8 @@ header .back:hover { color: #e5e7eb; }
   display: none;
 }
 .preview-thumb.on { display: block; }
-.preview-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.preview-thumb img, .preview-thumb canvas { width: 100%; height: 100%; object-fit: contain; }
+.preview-thumb img { display: block; }
 #prev-thumb { left: 8px; }
 #next-thumb { right: 8px; }
 
