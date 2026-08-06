@@ -1,4 +1,4 @@
-const CACHE = 'annotator-shell-v6'
+const CACHE = 'annotator-shell-v7'
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (e) => {
@@ -23,11 +23,13 @@ self.addEventListener('fetch', (e) => {
   // Never let the SW serve its own (possibly stale) code.
   if (url.pathname === '/sw.js') return
 
-  // Tile files are immutable and cacheable for offline re-view; every other
-  // /api call stays network-only to avoid stale annotation data.
+  // Tile files: network-first so same-name re-uploads never serve the old
+  // bytes from cache (that was the ghost-image bug); the cache remains the
+  // offline fallback. Every other /api call stays network-only to avoid
+  // stale annotation data.
   const isTileFile = /^\/api\/projects\/[^/]+\/images\/[^/]+\/file$/.test(url.pathname)
   if (url.pathname.startsWith('/api/')) {
-    if (isTileFile) e.respondWith(cacheFirst(e.request))
+    if (isTileFile) e.respondWith(networkFirst(e.request))
     return
   }
 

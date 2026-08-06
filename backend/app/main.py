@@ -57,6 +57,11 @@ def create_app(config: Config | None = None) -> FastAPI:
             return {"ok": True}
         candidate = (dist / path).resolve()
         if path and str(candidate).startswith(str(dist.resolve())) and candidate.is_file():
+            # sw.js must never be served from the browser HTTP cache, or a
+            # shipped SW update check gets stale bytes and the old SW (with
+            # its stale tile cache) survives forever.
+            if path == "sw.js":
+                return FileResponse(candidate, headers={"Cache-Control": "no-cache"})
             return FileResponse(candidate)
         return FileResponse(dist / "index.html")
 
