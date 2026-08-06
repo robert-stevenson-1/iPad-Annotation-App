@@ -46,6 +46,7 @@ Run from the package dir, not the repo root — or use `./run.sh` (repo root). *
 
 - `./run.sh` — build frontend, serve the whole app on :8000 (iPad/PWA mode)
 - `./run.sh dev` — vite on :5173 (proxies `/api`) + uvicorn on :8000, hot reload; exit the script to stop both
+- `./yolo.sh start|stop|restart|status` — toggle the YOLO inference server on :8001 (see `yolo-server/README.md` for model env vars; log at `/tmp/yolo-server.log`)
 
 Backend (Python 3.10+, `uv`):
 - `uv sync` — install deps
