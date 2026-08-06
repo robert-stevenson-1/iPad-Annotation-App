@@ -12,11 +12,13 @@ router = APIRouter(prefix="/api/projects/{slug}/images", tags=["images"])
 def list_images(
     slug: str,
     status: str | None = Query(default=None, pattern="^(pending|annotated|skipped)$"),
+    sort_by: str = Query(default="name", pattern="^(name|modified)$"),
+    sort_order: str = Query(default="asc", pattern="^(asc|desc)$"),
     offset: int = 0,
     limit: int | None = Query(default=None, ge=1, le=500),
     storage: Storage = Depends(get_storage),
 ):
-    return storage.list_images(status, offset, limit or storage.total_images())
+    return storage.list_images(status, offset, limit or storage.total_images(), sort_by, sort_order)
 
 
 @router.post("/scan")

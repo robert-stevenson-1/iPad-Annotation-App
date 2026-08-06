@@ -140,10 +140,16 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(classes),
     }).then((r) => json<ClassDef[]>(r)),
-  getImages: (slug: string, status?: ImageStatus) =>
-    fetch(`/api/projects/${slug}/images${status ? `?status=${status}` : ''}`).then((r) =>
+  getImages: (slug: string, status?: ImageStatus, sortBy?: 'name' | 'modified', sortOrder?: 'asc' | 'desc') => {
+    const params = new URLSearchParams()
+    if (status) params.set('status', status)
+    if (sortBy) params.set('sort_by', sortBy)
+    if (sortOrder) params.set('sort_order', sortOrder)
+    const qs = params.toString()
+    return fetch(`/api/projects/${slug}/images${qs ? `?${qs}` : ''}`).then((r) =>
       json<ImageRecord[]>(r),
-    ),
+    )
+  },
   scanImages: (slug: string) =>
     fetch(`/api/projects/${slug}/images/scan`, { method: 'POST' }).then((r) =>
       json<{ total: number }>(r),

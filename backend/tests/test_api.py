@@ -390,6 +390,36 @@ def test_folder_edits_picked_up_without_scan(client):
         assert im.size == (20, 20)
 
 
+# ---- image sorting ----
+
+def test_images_sort_by_modified(client):
+    """sort_by=modified orders by file mtime; name stays the default; desc reverses."""
+    import os
+    from pathlib import Path
+
+    slug = _create(client, "Sort Test")
+    for name in ("a.png", "b.png", "c.png"):
+        r = client.post(f"/api/projects/{slug}/upload", files={"files": (name, _png_bytes(), "image/png")})
+        assert r.status_code == 200 and r.json()["uploaded"] == 1
+
+    tiles = Path(_cfg(client).data_dir) / "projects" / slug / "tiles"
+    mtimes = {
+        "a.png": 1_000_000,
+        "b.png": 3_000_000,
+        "c.png": 2_000_000,
+    }
+    for name, ts in mtimes.items():
+        os.utime(tiles / name, (ts, ts))
+    assert client.post(f"/api/projects/{slug}/images/scan").status_code == 200
+
+    names = lambda q: [i["filename"] for i in client.get(f"/api/projects/{slug}/images{q}").json()]
+
+    assert names("") == ["a.png", "b.png", "c.png"]                      # default: name asc
+    assert names("?sort_by=modified") == ["a.png", "c.png", "b.png"]     # mtime asc
+    assert names("?sort_by=modified&sort_order=desc") == ["b.png", "c.png", "a.png"]
+    assert names("?sort_order=desc") == ["c.png", "b.png", "a.png"]      # name desc
+
+
 # ---- YOLO prediction ----
 
 def test_yolo_url_roundtrip(client):

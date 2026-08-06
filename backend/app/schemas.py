@@ -54,6 +54,7 @@ class ImageRecord(BaseModel):
     status: Literal["pending", "annotated", "skipped"]
     annotator: str
     updated: datetime | None = None
+    modified: datetime | None = None
     box_count: int = 0
     mask_count: int = 0
 

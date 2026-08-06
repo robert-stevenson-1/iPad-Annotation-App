@@ -36,6 +36,11 @@ const PROJECT_HTML = `
         <button id="labels-btn">Labels</button>
         <button id="settings-btn">Settings</button>
         <span class="spacer"></span>
+        <select id="sort-by" title="Sort images">
+          <option value="name">Name</option>
+          <option value="modified">Modified</option>
+        </select>
+        <button id="sort-order" title="Toggle sort direction">↑</button>
         <span id="status">idle</span>
       </div>
       <input type="file" id="file-input" multiple hidden accept="image/*" />
@@ -91,6 +96,11 @@ export const projectView: View = {
     const selectBtn = container.querySelector<HTMLButtonElement>('#select-btn')!
     const selectAllBtn = container.querySelector<HTMLButtonElement>('#select-all-btn')!
     const deleteBtn = container.querySelector<HTMLButtonElement>('#delete-btn')!
+    const sortBy = container.querySelector<HTMLSelectElement>('#sort-by')!
+    const sortOrderBtn = container.querySelector<HTMLButtonElement>('#sort-order')!
+    let sortOrder: 'asc' | 'desc' = localStorage.getItem('annotate.sort.order') === 'desc' ? 'desc' : 'asc'
+    sortBy.value = localStorage.getItem('annotate.sort.by') === 'modified' ? 'modified' : 'name'
+    sortOrderBtn.textContent = sortOrder === 'asc' ? '↑' : '↓'
 
     function setStatus(text: string, kind?: 'saved' | 'unsaved' | 'error') {
       statusEl.textContent = text
@@ -169,7 +179,7 @@ export const projectView: View = {
       try {
         const [p, images, progress, classes] = await Promise.all([
           api.getProject(slug),
-          api.getImages(slug),
+          api.getImages(slug, undefined, sortBy.value as 'name' | 'modified', sortOrder),
           api.getProgress(slug),
           api.getClasses(slug),
         ])
@@ -255,6 +265,17 @@ export const projectView: View = {
       } catch (e) {
         setStatus(`scan failed: ${(e as Error).message}`, 'error')
       }
+    })
+
+    sortBy.addEventListener('change', () => {
+      localStorage.setItem('annotate.sort.by', sortBy.value)
+      void refresh()
+    })
+    sortOrderBtn.addEventListener('click', () => {
+      sortOrder = sortOrder === 'asc' ? 'desc' : 'asc'
+      localStorage.setItem('annotate.sort.order', sortOrder)
+      sortOrderBtn.textContent = sortOrder === 'asc' ? '↑' : '↓'
+      void refresh()
     })
 
     selectBtn.addEventListener('click', () => {

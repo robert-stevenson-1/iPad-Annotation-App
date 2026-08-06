@@ -134,6 +134,7 @@ class Storage:
                 status=doc.status if doc else "pending",
                 annotator=doc.annotator if doc else self.cfg.annotator,
                 updated=doc.updated if doc else None,
+                modified=datetime.fromtimestamp(p.stat().st_mtime, tz=timezone.utc),
                 box_count=len(doc.boxes) if doc else 0,
                 mask_count=len(doc.masks) if doc else 0,
             )
@@ -194,9 +195,27 @@ class Storage:
             return 0, 0
 
     # ---- image records ----
-    def list_images(self, status: str | None, offset: int, limit: int) -> list[ImageRecord]:
+    def list_images(
+        self,
+        status: str | None,
+        offset: int,
+        limit: int,
+        sort_by: str = "name",
+        sort_order: str = "asc",
+    ) -> list[ImageRecord]:
         self._ensure_scanned()
-        recs = sorted(self._images.values(), key=lambda r: r.filename)
+        reverse = sort_order == "desc"
+        if sort_by == "modified":
+            # Two-step stable sort: group None (no mtime) last, then order by
+            # mtime in the requested direction without moving the None group.
+            recs = sorted(self._images.values(), key=lambda r: r.modified is None)
+            recs = sorted(
+                recs,
+                key=lambda r: r.modified or datetime.min.replace(tzinfo=timezone.utc),
+                reverse=reverse,
+            )
+        else:  # name
+            recs = sorted(self._images.values(), key=lambda r: r.filename, reverse=reverse)
         if status:
             recs = [r for r in recs if r.status == status]
         return recs[offset : offset + limit] if limit else recs[offset:]

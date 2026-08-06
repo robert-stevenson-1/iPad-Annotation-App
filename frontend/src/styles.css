@@ -80,6 +80,14 @@ header .back:hover { color: #e5e7eb; }
 .card .row .k { color: #9ca3af; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions select {
+  padding: 6px; border-radius: 6px;
+  background: #374151; color: #e5e7eb; border: 1px solid #4b5563;
+}
+.actions #sort-order {
+  padding: 6px 10px; border-radius: 6px;
+  background: #374151; color: #e5e7eb; border: 1px solid #4b5563; cursor: pointer;
+}
 
 .image-grid {
   display: grid;
@@ -158,6 +166,21 @@ header .back:hover { color: #e5e7eb; }
   background: #1f2937; z-index: 10;
 }
 #list:not(.open) { display: none; }
+#list-sort {
+  position: sticky; top: -8px; z-index: 1;
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 0; margin-bottom: 6px;
+  background: #1f2937;
+}
+#list-sort select {
+  flex: 1; padding: 6px; border-radius: 6px;
+  background: #374151; color: #e5e7eb; border: 1px solid #4b5563;
+}
+#list-sort button {
+  padding: 6px 10px; border-radius: 6px;
+  background: #374151; color: #e5e7eb; border: 1px solid #4b5563; cursor: pointer;
+}
+#list-sort .count { color: #9ca3af; font-size: 12px; white-space: nowrap; }
 .tile-row {
   display: flex; align-items: center; gap: 10px;
   padding: 8px; margin-bottom: 6px; border-radius: 8px;
