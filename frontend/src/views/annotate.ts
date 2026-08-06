@@ -72,6 +72,7 @@ const ANNOTATE_HTML = `
       <div class="row"><span class="k">Finger tap</span> select an annotation (Select tool)</div>
       <h3>Tools</h3>
       <div class="row"><span class="k">Select (V)</span> pick, move, resize or delete annotations; drag a box body or mask to move it</div>
+      <div class="row"><span class="k">Select (V)</span> on a polygon: drag a white dot to move a vertex, drag a black dot on an edge to add one, double-tap a white dot to remove a vertex</div>
       <div class="row"><span class="k">Box Sel (M)</span> drag a rectangle to select every box/mask inside it, then move/delete/re-class them together</div>
       <div class="row"><span class="k">Box (B)</span> drag corner-to-corner to draw a box</div>
       <div class="row"><span class="k">Brush (D)</span> pressure-sensitive freehand stroke</div>

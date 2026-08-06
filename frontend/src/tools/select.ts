@@ -22,6 +22,7 @@ export class SelectTool implements Tool {
   readonly handlesGroup: Konva.Group
   private handlesMaskId: string | null = null
   private handlesNode: Konva.Line | null = null
+  private lastHandleTap: { t: number; p: Pt } | null = null
 
   constructor(
     private ctx: CanvasCtx,
@@ -200,13 +201,15 @@ export class SelectTool implements Tool {
   private buildHandles(mask: Mask, line: Konva.Line) {
     this.handlesMaskId = mask.id
     this.handlesNode = line
-    const r = 8 / this.ctx.viewport.group.scaleX() // constant screen size
+    const scale = this.ctx.viewport.group.scaleX()
+    const vr = 8 / scale // constant screen size
+    const mr = 5 / scale
     for (let i = 0; i < mask.points.length; i++) {
       const [x, y] = mask.points[i]
       const c = new Konva.Circle({
         x,
         y,
-        radius: r,
+        radius: vr,
         fill: '#ffffff',
         stroke: '#111827',
         strokeWidth: 1.5,
@@ -215,6 +218,21 @@ export class SelectTool implements Tool {
       })
       this.wireVertex(c, i)
       this.handlesGroup.add(c)
+      // Midpoint handle: drag it (or tap it) to insert a vertex at that edge.
+      const [nx, ny] = mask.points[(i + 1) % mask.points.length]
+      const m = new Konva.Circle({
+        x: (x + nx) / 2,
+        y: (y + ny) / 2,
+        radius: mr,
+        fill: '#111827',
+        stroke: '#ffffff',
+        strokeWidth: 1,
+        strokeScaleEnabled: false,
+        draggable: true,
+      })
+      m.setAttr('insertAt', i + 1)
+      this.wireMidpoint(m)
+      this.handlesGroup.add(m)
     }
   }
 
@@ -231,12 +249,40 @@ export class SelectTool implements Tool {
       this.ctx.viewport.layerRef.batchDraw()
     })
     c.on('dragend', () => this.session.end())
+    // Double-tap/click deletes the vertex (a polygon needs >= 3 points).
+    c.on('pointerdown', () => {
+      if (!this.isDoubleTap()) return
+      const m = this.session.doc.masks.find((mm) => mm.id === this.handlesMaskId)
+      if (!m || m.points.length <= 3) return
+      this.session.begin()
+      m.points.splice(i, 1)
+      this.session.end()
+    })
+  }
+
+  private wireMidpoint(m: Konva.Circle) {
+    m.on('dragstart', () => this.session.begin())
+    m.on('dragend', () => {
+      const doc = this.session.doc.masks.find((mm) => mm.id === this.handlesMaskId)
+      const at = m.getAttr('insertAt') as number
+      if (doc) doc.points.splice(at, 0, [Math.round(m.x()), Math.round(m.y())])
+      this.session.end()
+    })
+  }
+
+  private isDoubleTap(): boolean {
+    const now = Date.now()
+    const p = this.ctx.viewport.layerRef.getRelativePointerPosition() ?? { x: 0, y: 0 }
+    const last = this.lastHandleTap
+    this.lastHandleTap = { t: now, p }
+    return !!last && now - last.t < 350 && Math.hypot(p.x - last.p.x, p.y - last.p.y) < 16
   }
 
   destroyHandles() {
     this.handlesGroup.destroyChildren()
     this.handlesMaskId = null
     this.handlesNode = null
+    this.lastHandleTap = null
   }
 
   // Force a rebuild (e.g. after zoom, to keep handles screen-sized).
