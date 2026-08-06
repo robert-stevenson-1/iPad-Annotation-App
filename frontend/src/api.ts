@@ -73,6 +73,27 @@ export interface ExportSummary {
   yolo_files: number
 }
 
+export interface PredictionBox {
+  class_id: number
+  conf: number
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export interface PredictionMask {
+  class_id: number
+  conf: number
+  points: number[][]
+}
+
+export interface PredictionResult {
+  boxes: PredictionBox[]
+  masks: PredictionMask[]
+  unmapped: string[]
+}
+
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}))
@@ -136,6 +157,10 @@ export const api = {
   exportData: (slug: string) =>
     fetch(`/api/projects/${slug}/export`, { method: 'POST' }).then((r) =>
       json<ExportSummary>(r),
+    ),
+  predict: (slug: string, imageId: string) =>
+    fetch(`/api/projects/${slug}/predict/${imageId}`, { method: 'POST' }).then((r) =>
+      json<PredictionResult>(r),
     ),
   getProgress: (slug: string) =>
     fetch(`/api/projects/${slug}/progress`).then((r) => json<Progress>(r)),

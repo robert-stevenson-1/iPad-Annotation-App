@@ -29,6 +29,7 @@ const ANNOTATE_HTML = `
     <button id="scan-btn">Scan</button>
     <button id="export-btn">Export</button>
     <button id="download-btn">Download</button>
+    <button id="ai-btn" title="YOLO predictions">AI</button>
     <button id="labels-btn">Labels</button>
     <button id="help-btn">Help</button>
   </header>
@@ -62,6 +63,18 @@ const ANNOTATE_HTML = `
       </div>
       <div id="labels-error" class="modal-error"></div>
     </div>
+    <div id="ai" class="modal">
+      <button class="close" id="ai-close">✕</button>
+      <h2>YOLO Predict</h2>
+      <label for="ai-url">Inference server URL</label>
+      <input type="text" id="ai-url" placeholder="http://192.168.1.5:8001" spellcheck="false" autocomplete="off">
+      <div class="actions">
+        <button id="ai-save">Save URL</button>
+        <span class="spacer"></span>
+        <button id="ai-predict" class="primary">Predict</button>
+      </div>
+      <div id="ai-status" class="modal-error"></div>
+    </div>
     <div id="help">
       <button class="close" id="help-close">✕</button>
       <h2>Help</h2>
@@ -88,6 +101,7 @@ const ANNOTATE_HTML = `
       <div class="row"><span class="k">Scan</span> look for new images in the project's tiles folder</div>
       <div class="row"><span class="k">Export</span> write COCO + YOLO datasets to the project's exports dir</div>
       <div class="row"><span class="k">Download</span> download the COCO + YOLO dataset as a single zip</div>
+      <div class="row"><span class="k">AI</span> set the YOLO inference server URL, then run predictions on the current image — results are added as normal annotations you can edit or delete</div>
       <div class="row"><span class="k">Stats</span> annotation counts per class</div>
       <div class="row"><span class="k">Labels</span> add, remove, rename, recolor or drag-to-reorder labels</div>
       <div class="row"><span class="k">Status</span> changes auto-save ~2s after you stop; the colored status shows if it's saved</div>
@@ -120,8 +134,13 @@ export const annotateView: View = {
     const scanBtn = container.querySelector<HTMLButtonElement>('#scan-btn')!
     const exportBtn = container.querySelector<HTMLButtonElement>('#export-btn')!
     const downloadBtn = container.querySelector<HTMLButtonElement>('#download-btn')!
+    const aiBtn = container.querySelector<HTMLButtonElement>('#ai-btn')!
+    const aiEl = container.querySelector<HTMLElement>('#ai')!
+    const aiUrl = container.querySelector<HTMLInputElement>('#ai-url')!
+    const aiStatus = container.querySelector<HTMLElement>('#ai-status')!
     const helpBtn = container.querySelector<HTMLButtonElement>('#help-btn')!
     const helpEl = container.querySelector<HTMLElement>('#help')!
+    let yoloUrl: string | null = null
 
     const { stage, destroy: destroyStage } = createStage(stageEl)
     const viewport = new Viewport(stage)
@@ -295,6 +314,67 @@ export const annotateView: View = {
       setStatus('preparing zip…', 'unsaved')
       window.location.href = api.downloadDatasetUrl(slug)
     })
+    aiBtn.addEventListener('click', () => {
+      aiUrl.value = yoloUrl ?? ''
+      aiEl.classList.toggle('open')
+    })
+    container.querySelector<HTMLElement>('#ai-close')!.addEventListener('click', () =>
+      aiEl.classList.remove('open'),
+    )
+    container.querySelector<HTMLElement>('#ai-save')!.addEventListener('click', async () => {
+      const url = aiUrl.value.trim()
+      aiStatus.textContent = 'saving…'
+      try {
+        const p = await api.updateProject(slug, { yolo_url: url })
+        yoloUrl = p.yolo_url
+        aiStatus.textContent = yoloUrl ? 'URL saved' : 'saved (no server set)'
+      } catch (e) {
+        aiStatus.textContent = `save failed: ${(e as Error).message}`
+      }
+    })
+    container.querySelector<HTMLElement>('#ai-predict')!.addEventListener('click', async () => {
+      const rec = store.current
+      if (!rec) {
+        aiStatus.textContent = 'no image loaded'
+        return
+      }
+      aiStatus.textContent = 'predicting…'
+      try {
+        const r = await api.predict(slug, rec.image_id)
+        if (r.boxes.length === 0 && r.masks.length === 0) {
+          aiStatus.textContent =
+            r.unmapped.length
+              ? `no predictions (unmapped classes: ${r.unmapped.join(', ')})`
+              : 'no predictions'
+          return
+        }
+        session.begin()
+        for (const b of r.boxes) {
+          session.doc.boxes.push({
+            id: `box_${Date.now().toString(36)}_${b.x}_${b.y}`,
+            class_id: b.class_id,
+            x: Math.round(b.x),
+            y: Math.round(b.y),
+            w: Math.round(b.w),
+            h: Math.round(b.h),
+          })
+        }
+        for (const m of r.masks) {
+          session.doc.masks.push({
+            id: `poly_${Date.now().toString(36)}_${m.points[0]?.[0] ?? 0}_${m.points[0]?.[1] ?? 0}`,
+            class_id: m.class_id,
+            type: 'polygon',
+            points: m.points,
+          })
+        }
+        session.end()
+        const n = r.boxes.length + r.masks.length
+        aiStatus.textContent = `+${n} predictions added — review, edit or delete; autosaves`
+        if (r.unmapped.length) aiStatus.textContent += ` (ignored: ${r.unmapped.join(', ')})`
+      } catch (e) {
+        aiStatus.textContent = `predict failed: ${(e as Error).message}`
+      }
+    })
     helpBtn.addEventListener('click', () => helpEl.classList.toggle('open'))
     container.querySelector<HTMLElement>('#help-close')!.addEventListener('click', () =>
       helpEl.classList.remove('open'),
@@ -421,6 +501,7 @@ export const annotateView: View = {
       .then((p) => {
         titleEl.textContent = p.name
         titleEl.title = p.slug
+        yoloUrl = p.yolo_url
       })
       .catch(() => {
         titleEl.textContent = slug
