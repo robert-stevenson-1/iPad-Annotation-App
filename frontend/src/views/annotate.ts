@@ -262,12 +262,32 @@ export const annotateView: View = {
     // Neighbor annotation docs, cached per mount so back/forth navigation
     // only fetches each image once.
     const annCache = new Map<string, AnnotationDoc | null>()
+    // Per-element render counter: renderThumb awaits the doc fetch, so a newer
+    // call can supersede an in-flight one — the stale call must not append.
+    const renderSeq = new Map<HTMLElement, number>()
 
     async function renderThumb(el: HTMLElement, rec: ImageRecord | undefined) {
-      el.innerHTML = ''
+      const seq = (renderSeq.get(el) ?? 0) + 1
+      renderSeq.set(el, seq)
       el.classList.toggle('on', !!rec)
       if (!rec) return
       const url = api.imageFileUrl(slug, rec.image_id)
+      let doc: AnnotationDoc | null = null
+      if (annEnabled) {
+        const cached = annCache.get(rec.image_id)
+        if (cached !== undefined) {
+          doc = cached
+        } else {
+          try {
+            doc = await api.getAnnotation(slug, rec.image_id)
+          } catch {
+            doc = null
+          }
+          annCache.set(rec.image_id, doc)
+        }
+      }
+      if (renderSeq.get(el) !== seq) return // superseded by a newer render
+      el.innerHTML = ''
       if (!annEnabled) {
         const img = document.createElement('img')
         img.src = url
@@ -275,19 +295,11 @@ export const annotateView: View = {
         el.append(img)
         return
       }
-      let doc = annCache.get(rec.image_id)
-      if (doc === undefined) {
-        try {
-          doc = await api.getAnnotation(slug, rec.image_id)
-        } catch {
-          doc = null
-        }
-        annCache.set(rec.image_id, doc)
-      }
       const canvas = document.createElement('canvas')
       el.append(canvas)
       const img = new Image()
       img.onload = () => {
+        if (renderSeq.get(el) !== seq) return
         // Contain-fit into the thumb box (canvas is sized to the display box,
         // not the image's intrinsic size, so the whole tile stays visible).
         const dpr = window.devicePixelRatio || 1
