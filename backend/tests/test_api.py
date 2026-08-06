@@ -359,3 +359,66 @@ def test_delete_images(client):
     # empty list is rejected; unknown project 404s
     assert client.post(f"/api/projects/{slug}/images/delete", json={"image_ids": []}).status_code == 422
     assert client.post("/api/projects/nope/images/delete", json={"image_ids": ["x"]}).status_code == 404
+
+
+# ---- YOLO prediction ----
+
+def test_yolo_url_roundtrip(client):
+    slug = _create(client, "Yolo Test")
+    p = client.patch(f"/api/projects/{slug}", json={"yolo_url": "http://10.0.0.5:8001"}).json()
+    assert p["yolo_url"] == "http://10.0.0.5:8001"
+    assert client.get(f"/api/projects/{slug}").json()["yolo_url"] == "http://10.0.0.5:8001"
+
+
+def test_predict_requires_url(client):
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
+    r = client.post(f"{P}/predict/{image_id}")
+    assert r.status_code == 409
+    assert "no YOLO server" in r.json()["detail"]
+
+
+def test_predict_maps_classes_and_unmapped(client, monkeypatch):
+    from app.routers import predict as predict_mod
+
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
+    client.patch(f"{P}", json={"yolo_url": "http://yolo:8001"})
+
+    monkeypatch.setattr(
+        predict_mod,
+        "_forward",
+        lambda url, data, filename: {
+            "width": 512,
+            "height": 512,
+            "boxes": [
+                {"class_id": 0, "class_name": "cyst", "conf": 0.9, "x": 1.0, "y": 2.0, "w": 30.0, "h": 40.0},
+                {"class_id": 1, "class_name": "person", "conf": 0.7, "x": 1.0, "y": 1.0, "w": 5.0, "h": 5.0},
+            ],
+            "masks": [
+                {"class_id": 0, "class_name": "debris", "conf": 0.8,
+                 "points": [[10.0, 10.0], [20.0, 10.0], [15.0, 25.0]]},
+            ],
+        },
+    )
+    r = client.post(f"{P}/predict/{image_id}")
+    assert r.status_code == 200
+    out = r.json()
+    assert out["boxes"] == [
+        {"class_id": 0, "conf": 0.9, "x": 1.0, "y": 2.0, "w": 30.0, "h": 40.0}
+    ]
+    assert out["masks"] == [
+        {"class_id": 1, "conf": 0.8, "points": [[10.0, 10.0], [20.0, 10.0], [15.0, 25.0]]}
+    ]
+    assert out["unmapped"] == ["person"]
+
+
+def test_predict_unreachable(client, monkeypatch):
+    from app.routers import predict as predict_mod
+
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
+    client.patch(f"{P}", json={"yolo_url": "http://yolo:8001"})
+
+    import urllib.error
+    monkeypatch.setattr(predict_mod, "_forward", lambda *a: (_ for _ in ()).throw(urllib.error.URLError("refused")))
+    r = client.post(f"{P}/predict/{image_id}")
+    assert r.status_code == 502
+    assert "unreachable" in r.json()["detail"]

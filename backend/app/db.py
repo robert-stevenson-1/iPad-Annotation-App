@@ -44,7 +44,8 @@ class Database:
                     name TEXT NOT NULL,
                     owner_id INTEGER NOT NULL REFERENCES users(id),
                     created TEXT NOT NULL,
-                    archived INTEGER NOT NULL DEFAULT 0
+                    archived INTEGER NOT NULL DEFAULT 0,
+                    yolo_url TEXT
                 );
                 CREATE TABLE IF NOT EXISTS project_members (
                     project_id INTEGER NOT NULL REFERENCES projects(id),
@@ -54,6 +55,11 @@ class Database:
                 );
                 """
             )
+        # Migration for DBs created before yolo_url existed.
+        with self._conn() as conn:
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(projects)")}
+            if "yolo_url" not in cols:
+                conn.execute("ALTER TABLE projects ADD COLUMN yolo_url TEXT")
 
     def ensure_local_user(self) -> int:
         with self._conn() as conn:
@@ -99,7 +105,11 @@ class Database:
             return [dict(r) for r in conn.execute(q).fetchall()]
 
     def update_project(
-        self, slug: str, name: str | None = None, archived: bool | None = None
+        self,
+        slug: str,
+        name: str | None = None,
+        archived: bool | None = None,
+        yolo_url: str | None = None,
     ) -> dict[str, Any] | None:
         sets, args = [], []
         if name is not None:
@@ -108,6 +118,9 @@ class Database:
         if archived is not None:
             sets.append("archived = ?")
             args.append(1 if archived else 0)
+        if yolo_url is not None:
+            sets.append("yolo_url = ?")
+            args.append(yolo_url)
         if sets:
             args.append(slug)
             with self._conn() as conn:

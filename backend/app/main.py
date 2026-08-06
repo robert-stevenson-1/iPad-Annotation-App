@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from .config import Config, load_config
 from .db import Database
 from .projects import ProjectRegistry
-from .routers import annotations, classes, export, images, progress, projects
+from .routers import annotations, classes, export, images, predict, progress, projects
 from .storage import Storage
 
 
@@ -41,6 +41,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     app.include_router(classes.router)
     app.include_router(progress.router)
     app.include_router(export.router)
+    app.include_router(predict.router)
 
     @app.get("/api/health")
     def health():

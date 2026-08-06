@@ -18,3 +18,5 @@ data/
 
 # Playwright MCP test artifacts
 .playwright-mcp/
+
+# YOLO server PID file

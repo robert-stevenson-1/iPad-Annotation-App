@@ -8,6 +8,7 @@ ML dataset annotator for iPad + Apple Pencil (FastAPI backend, Vite + Konva + va
 .
 ├── run.sh                     # dev wrapper: builds frontend, runs uvicorn + vite together (EXIT-trap teardown)
 ├── Dockerfile, docker-compose.yml
+├── yolo-server/               # git submodule: standalone YOLO inference server (bbox + seg) the app proxies to
 ├── backend/                   # FastAPI app (Python 3.10+, uv) — serves the built frontend in prod
 │   ├── pyproject.toml         # metadata + deps (uv sync)
 │   ├── config.yaml            # single config source: classes seed, legacy paths, annotator, export split
@@ -20,7 +21,7 @@ ML dataset annotator for iPad + Apple Pencil (FastAPI backend, Vite + Konva + va
 │   │   ├── storage.py         # Storage: project-scoped tiles / annotations / exports / classes.json
 │   │   ├── schemas.py         # pydantic models (AnnotationDocument, ImageRecord, …)
 │   │   ├── deps.py            # FastAPI deps: get_registry / get_storage(request, slug)
-│   │   ├── routers/           # one file per API area: projects, images, annotations, classes, progress, export
+│   │   ├── routers/           # one file per API area: projects, images, annotations, classes, progress, export, predict
 │   │   └── export/            # dataset pipeline: coco.py, yolo.py, raster.py (brush → COCO RLE)
 │   └── tests/test_api.py      # 15 API tests, each in an isolated temp data dir (never touch real data/)
 ├── frontend/                  # Vite + Konva + vanilla TS SPA (no framework)
@@ -45,12 +46,13 @@ Run from the package dir, not the repo root — or use `./run.sh` (repo root). *
 
 - `./run.sh` — build frontend, serve the whole app on :8000 (iPad/PWA mode)
 - `./run.sh dev` — vite on :5173 (proxies `/api`) + uvicorn on :8000, hot reload; exit the script to stop both
+- `yolo-server/yolo.sh start|stop|restart|status` (or `./yolo.sh` inside the submodule) — toggle the YOLO inference server on :8001 (see `yolo-server/README.md` for model env vars; log at `/tmp/yolo-server.log`)
 
 Backend (Python 3.10+, `uv`):
 - `uv sync` — install deps
 - `uv run uvicorn app.main:app --host 0.0.0.0 --port 8000` — dev server
   - `--host 0.0.0.0` is required for iPad/LAN access. `config.yaml`'s `server.host/port` are NOT read by the uvicorn CLI — don't rely on them.
-- `uv run pytest` or `uv run pytest tests/test_api.py -q` — tests (15 tests, isolated to a temp data dir via `create_app(config)` — never touch real `data/`)
+- `uv run pytest` or `uv run pytest tests/test_api.py -q` — tests (20 tests, isolated to a temp data dir via `create_app(config)` — never touch real `data/`)
 
 Frontend:
 - `npm install`
@@ -70,12 +72,13 @@ In prod the backend serves `frontend/dist/` at `/` with an index.html fallback f
 
 - Two independent packages: `backend/` (uv) and `frontend/` (npm). No shared build. Backend serves the built frontend.
 - `backend/config.yaml` = single config source (classes seed, legacy dataset paths, annotator, export splits). Paths resolve relative to `backend/` dir. `config.example.yaml` is the commented template — `load_config()` copies it to `config.yaml` when the latter is missing (bootstrap for fresh clones/Docker).
-- **Projects**: metadata lives in SQLite `data/app.db` (`users`, `projects`, `project_members` — stdlib `sqlite3`, no ORM). Each project's data lives in `data/projects/<slug>/{tiles,annotations,exports,classes.json}`. `app/db.py` = Database (raw SQL), `app/projects.py` = Project + ProjectRegistry (caches one `Storage` per project id), `app/deps.py` = `get_registry`/`get_storage(request, slug)` FastAPI dependencies. A single implicit `local` user (id=1) stands in until real auth lands; the schema is already user-scoped.
+- **Projects**: metadata lives in SQLite `data/app.db` (`users`, `projects`, `project_members` — stdlib `sqlite3`, no ORM; `projects.yolo_url` holds the per-project inference server URL). Each project's data lives in `data/projects/<slug>/{tiles,annotations,exports,classes.json}`. `app/db.py` = Database (raw SQL), `app/projects.py` = Project + ProjectRegistry (caches one `Storage` per project id), `app/deps.py` = `get_registry`/`get_storage(request, slug)` FastAPI dependencies. A single implicit `local` user (id=1) stands in until real auth lands; the schema is already user-scoped.
 - `app/storage.py` = **project-scoped** `Storage(cfg, root, project)`: in-memory image index + lazy `scan()` (`_scanned` flag; every public accessor calls `_ensure_scanned()`). All paths resolve under `root`; app-level settings (extensions, annotator, split, yolo variant) come from `cfg`. `ingest_uploads()` persists multipart tiles.
 - **Migration**: on first boot with no projects in the DB, any legacy `data/{tiles,annotations,exports,classes.json}` is moved into a `default` project (annotations + classes.json also copied to `data/.migration-backup/`).
 - Classes are runtime-editable per project: the **Labels** UI PUTs the full ordered list to `/api/projects/{slug}/classes`; `Storage.save_classes()` writes `<project>/classes.json` which **overrides** the committed `classes:` seed. Deleting an in-use class is blocked server-side (422). Export/progress read `storage.get_classes()`, never `cfg.classes` directly.
 - `data/` is gitignored (user data: app.db, tiles, annotations, exports, previews, per-project classes.json).
-- API: `GET|POST /api/projects`, `GET|PATCH|DELETE /api/projects/{slug}`, `POST /api/projects/{slug}/upload`, `GET /api/projects/{slug}/images?status=`, `POST /api/projects/{slug}/images/scan`, `POST /api/projects/{slug}/images/delete` (batch `{"image_ids":[...]}` — removes tile + annotation doc + preview), `GET /api/projects/{slug}/images/{id}/file`, `GET|PUT|DELETE /api/projects/{slug}/annotations/{id}`, `GET|PUT /api/projects/{slug}/classes`, `GET /api/projects/{slug}/progress`, `POST /api/projects/{slug}/export`, `GET /api/projects/{slug}/export/download` (serves the whole COCO+YOLO dataset as `<slug>-dataset.zip`; also persists it in `exports/`).
+- API: `GET|POST /api/projects`, `GET|PATCH|DELETE /api/projects/{slug}` (PATCH accepts `yolo_url`), `POST /api/projects/{slug}/upload`, `GET /api/projects/{slug}/images?status=`, `POST /api/projects/{slug}/images/scan`, `POST /api/projects/{slug}/images/delete` (batch `{"image_ids":[...]}` — removes tile + annotation doc + preview), `GET /api/projects/{slug}/images/{id}/file`, `GET|PUT|DELETE /api/projects/{slug}/annotations/{id}`, `GET|PUT /api/projects/{slug}/classes`, `GET /api/projects/{slug}/progress`, `POST /api/projects/{slug}/export`, `GET /api/projects/{slug}/export/download` (serves the whole COCO+YOLO dataset as `<slug>-dataset.zip`; also persists it in `exports/`), `POST /api/projects/{slug}/predict/{image_id}` (proxies the tile to the project's `yolo_url` server, maps model class names → project class ids by case-insensitive name, returns `{boxes, masks, unmapped}` — unmapped classes are skipped).
+- **YOLO predict flow**: the annotate view's **AI** modal stores `yolo_url` per project (`PATCH`); **Predict** first auto-saves the URL field if it changed, then `POST /predict/{image_id}`. `app/routers/predict.py` forwards the raw tile bytes (multipart) to `<yolo_url>/predict` via **stdlib urllib** (no HTTP client dep); `http://` is auto-prepended if the saved URL lacks a scheme (users type `127.0.0.1:8001` bare). Errors: 409 if no URL configured, 502 if the server is unreachable/errors. The response is id-less `{boxes, masks, unmapped}`; the frontend assigns ids and merges them into the session doc as normal annotations (user reviews/edits/deletes; autosave persists). Class names must match project classes by name or they land in `unmapped`.
 - Per-image doc: `{image_id, width, height, annotator, status, updated, boxes:[{id,class_id,x,y,w,h}], masks:[{id,class_id,type:'brush'|'polygon',points:[[x,y,pressure]...]}]}`. All coords in image pixels.
 - Frontend is a **SPA with a hand-rolled History-API router** (`src/router.ts`): `startRouter(#view, routes)` matches `location.pathname` regexes and calls `view.mount(container, params)`; `mount` may return a cleanup run before the next view. Routes: `/` → `views/projects.ts`, `/p/:slug` → `views/project.ts`, `/p/:slug/annotate` → `views/annotate.ts`. `main.ts` imports `styles.css` and registers the routes. `navigate(path)` does `pushState` + render. Deep links work because the backend falls back to `index.html` for non-API paths.
 - Frontend keeps ALL geometry in image-pixel coords inside a `viewportGroup` (zoom = group scale, pan = group position). `viewport.toImage(x,y)` converts stage→image coords.
@@ -104,10 +107,12 @@ In prod the backend serves `frontend/dist/` at `/` with an index.html fallback f
 - `app/export/` holds the export pipeline: `raster.py` (ribbon outline → binary mask → COCO RLE, mirrors `PressureRibbon._sceneFunc`), `coco.py`, `yolo.py`. Triggered by `POST /api/projects/{slug}/export`, writes to `data/projects/<slug>/exports/{coco,yolo}/`; exports copy each tile **verbatim** (original filename, no PNG conversion) and COCO's `file_name` reflects that.
 - Migration: `ProjectRegistry.bootstrap()` runs once per DB (no projects yet) and `shutil.move`s the legacy `data/{tiles,annotations,exports,classes.json}` into `projects/default/`. It must NOT pre-create the target dirs first or `shutil.move` nests `tiles/tiles/`. Annotations + classes.json get a copy in `data/.migration-backup/`.
 - `storage.py` must NOT import `projects.py` at runtime (circular) — the `Project` type on the dataclass is a string annotation under `from __future__ import annotations`.
+- Polygon vertex handles live in `selectTool.handlesGroup` (a `Konva.Group` in the `ui` group, image coords; radius `8/scale` so they stay screen-sized). Handles are rebuilt only when the selected mask id OR its Konva node changes, never on every `refresh()` — otherwise `penStart` (which re-picks and re-refreshes) would destroy the handle mid-drag. Rebuild via `selectTool.rebuildHandles()`, wired to `viewport.onZoom` (pinch while editing). `beforeTouch` must accept `shape.getParent() === selectTool.handlesGroup` or iPad finger-drags on handles pan the view instead. Insert a vertex: drag a midpoint handle; delete: double-tap a vertex (≥3 points kept).
+- `git submodule add` of a LOCAL repo fails with "transport 'file' not allowed" — use `git -c protocol.file.allow=always submodule add /path yolo-server`. `.gitmodules` records the absolute path; repoint the URL once the submodule gets a remote. **The add CLONES the source repo**: `../yolo-server` and `yolo-server/` (the submodule checkout) are two SEPARATE git repos — a commit in one is invisible in the other. Keep the same change committed in BOTH trees (then bump the gitlink with `git add yolo-server`), or the two will silently diverge.
 
 ## Milestones
 
-M1–M5 done (skeleton/PWA, box tool, brush+eraser, polygon tool + COCO/YOLO export, progress dashboard + docker-compose). M6 iPad polish. M7 multi-project (project workspaces, upload, SPA router, user-scoped schema scaffolding for future multi-user auth).
+M1–M5 done (skeleton/PWA, box tool, brush+eraser, polygon tool + COCO/YOLO export, progress dashboard + docker-compose). M6 iPad polish. M7 multi-project (project workspaces, upload, SPA router, user-scoped schema scaffolding for future multi-user auth). v1.2.1 polygon vertex editing (drag / insert / delete). v1.3 YOLO predict (yolo-server submodule + per-project URL + prediction import as annotations).
 
 ## Labels modal (`frontend/src/ui/labels.ts`)
 

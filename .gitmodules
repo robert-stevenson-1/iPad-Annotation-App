@@ -1,0 +1,3 @@
+[submodule "yolo-server"]
+	path = yolo-server
+	url = /home/robert/Nextcloud/PhD/yolo-server

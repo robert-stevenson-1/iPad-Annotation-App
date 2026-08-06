@@ -62,6 +62,7 @@ export interface Project {
   role: string
   created: string
   archived: boolean
+  yolo_url: string | null
   image_count: number
   annotated_count: number
 }
@@ -70,6 +71,27 @@ export interface ExportSummary {
   images: number
   coco_annotations: number
   yolo_files: number
+}
+
+export interface PredictionBox {
+  class_id: number
+  conf: number
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export interface PredictionMask {
+  class_id: number
+  conf: number
+  points: number[][]
+}
+
+export interface PredictionResult {
+  boxes: PredictionBox[]
+  masks: PredictionMask[]
+  unmapped: string[]
 }
 
 async function json<T>(res: Response): Promise<T> {
@@ -93,7 +115,7 @@ export const api = {
       body: JSON.stringify(body),
     }).then((r) => json<Project>(r)),
   getProject: (slug: string) => fetch(`/api/projects/${slug}`).then((r) => json<Project>(r)),
-  updateProject: (slug: string, body: { name?: string; archived?: boolean }) =>
+  updateProject: (slug: string, body: { name?: string; archived?: boolean; yolo_url?: string }) =>
     fetch(`/api/projects/${slug}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -135,6 +157,10 @@ export const api = {
   exportData: (slug: string) =>
     fetch(`/api/projects/${slug}/export`, { method: 'POST' }).then((r) =>
       json<ExportSummary>(r),
+    ),
+  predict: (slug: string, imageId: string) =>
+    fetch(`/api/projects/${slug}/predict/${imageId}`, { method: 'POST' }).then((r) =>
+      json<PredictionResult>(r),
     ),
   getProgress: (slug: string) =>
     fetch(`/api/projects/${slug}/progress`).then((r) => json<Progress>(r)),

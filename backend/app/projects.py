@@ -31,6 +31,7 @@ class Project:
     archived: bool
     created: str
     root: Path
+    yolo_url: str | None = None
 
 
 class ProjectRegistry:
@@ -114,6 +115,7 @@ class ProjectRegistry:
             archived=bool(row["archived"]),
             created=row["created"],
             root=self.data_dir / "projects" / row["slug"],
+            yolo_url=row.get("yolo_url"),
         )
 
     def list_projects(self, include_archived: bool = False) -> list[ProjectOut]:
@@ -128,11 +130,15 @@ class ProjectRegistry:
         return self._out(p) if p else None
 
     def update_project(
-        self, slug: str, name: str | None = None, archived: bool | None = None
+        self,
+        slug: str,
+        name: str | None = None,
+        archived: bool | None = None,
+        yolo_url: str | None = None,
     ) -> ProjectOut | None:
         if name is not None and not name.strip():
             name = None
-        row = self.db.update_project(slug, name=name, archived=archived)
+        row = self.db.update_project(slug, name=name, archived=archived, yolo_url=yolo_url)
         return self._out(self._project_from_row(row)) if row else None
 
     def delete_project(self, slug: str) -> bool:
@@ -159,6 +165,7 @@ class ProjectRegistry:
             role="owner",
             created=p.created,
             archived=p.archived,
+            yolo_url=p.yolo_url,
             image_count=counts["total"],
             annotated_count=counts["annotated"],
         )
