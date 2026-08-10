@@ -115,7 +115,7 @@ In prod the backend serves `frontend/dist/` at `/` with an index.html fallback f
 
 ## Milestones
 
-M1–M5 done (skeleton/PWA, box tool, brush+eraser, polygon tool + COCO/YOLO export, progress dashboard + docker-compose). M6 iPad polish. M7 multi-project (project workspaces, upload, SPA router, user-scoped schema scaffolding for future multi-user auth). v1.2.1 polygon vertex editing (drag / insert / delete). v1.3 YOLO predict (yolo-server submodule + per-project URL + prediction import as annotations). **Prototype: SAM3 segment** (feature/sam3-segmentation-prototype — sam-server sibling repo + per-project `sam_url` + `POST /segment/{image_id}` + SAM box tool importing prompt-driven masks).
+M1–M5 done (skeleton/PWA, box tool, brush+eraser, polygon tool + COCO/YOLO export, progress dashboard + docker-compose). M6 iPad polish. M7 multi-project (project workspaces, upload, SPA router, user-scoped schema scaffolding for future multi-user auth). v1.2.1 polygon vertex editing (drag / insert / delete). v1.3 YOLO predict (yolo-server submodule + per-project URL + prediction import as annotations). **Prototype: SAM2/SAM2.1 segment** (feature/sam2-segmentation-prototype — sam-server sibling repo + per-project `sam_url` + `POST /segment/{image_id}` + SAM box tool importing prompt-driven masks).
 
 ## Labels modal (`frontend/src/ui/labels.ts`)
 

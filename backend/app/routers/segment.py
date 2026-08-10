@@ -15,7 +15,7 @@ from ..storage import Storage
 
 router = APIRouter(prefix="/api/projects/{slug}/segment", tags=["segment"])
 
-SEGMENT_TIMEOUT = 180  # first SAM3 model load on the server side can be slow
+SEGMENT_TIMEOUT = 180  # first SAM2 model load on the server side can be slow
 
 
 class SegmentRequest(BaseModel):
