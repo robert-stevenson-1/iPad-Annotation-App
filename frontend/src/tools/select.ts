@@ -22,7 +22,11 @@ export class SelectTool implements Tool {
   readonly handlesGroup: Konva.Group
   private handlesMaskId: string | null = null
   private handlesNode: Konva.Line | null = null
-  private lastHandleTap: { t: number; p: Pt } | null = null
+  private vertexCircles = new Map<number, Konva.Circle>()
+  private selectedVertex: number | null = null
+  // Fired when vertex selection changes so the view can enable/disable the
+  // Remove-vertex button. `count` lets the view gray it out for 3-point polys.
+  onVertexSelect?: (sel: { index: number | null; count: number }) => void
 
   constructor(
     private ctx: CanvasCtx,
@@ -210,13 +214,14 @@ export class SelectTool implements Tool {
         x,
         y,
         radius: vr,
-        fill: '#ffffff',
+        fill: i === this.selectedVertex ? '#ef4444' : '#ffffff',
         stroke: '#111827',
         strokeWidth: 1.5,
         strokeScaleEnabled: false,
         draggable: true,
       })
       this.wireVertex(c, i)
+      this.vertexCircles.set(i, c)
       this.handlesGroup.add(c)
       // Midpoint handle: drag it (or tap it) to insert a vertex at that edge.
       const [nx, ny] = mask.points[(i + 1) % mask.points.length]
@@ -249,14 +254,11 @@ export class SelectTool implements Tool {
       this.ctx.viewport.layerRef.batchDraw()
     })
     c.on('dragend', () => this.session.end())
-    // Double-tap/click deletes the vertex (a polygon needs >= 3 points).
-    c.on('pointerdown', () => {
-      if (!this.isDoubleTap()) return
-      const m = this.session.doc.masks.find((mm) => mm.id === this.handlesMaskId)
-      if (!m || m.points.length <= 3) return
-      this.session.begin()
-      m.points.splice(i, 1)
-      this.session.end()
+    // Tap to select the vertex (it highlights); tap the selected vertex again
+    // to delete it. The explicit path is the Remove-vertex button.
+    c.on('click', () => {
+      if (this.selectedVertex === i) this.removeSelectedVertex()
+      else this.setSelectedVertex(i)
     })
   }
 
@@ -270,19 +272,41 @@ export class SelectTool implements Tool {
     })
   }
 
-  private isDoubleTap(): boolean {
-    const now = Date.now()
-    const p = this.ctx.viewport.layerRef.getRelativePointerPosition() ?? { x: 0, y: 0 }
-    const last = this.lastHandleTap
-    this.lastHandleTap = { t: now, p }
-    return !!last && now - last.t < 350 && Math.hypot(p.x - last.p.x, p.y - last.p.y) < 16
+  private setSelectedVertex(i: number | null) {
+    this.selectedVertex = i
+    this.onVertexSelect?.(this.vertexSelection())
+    for (const [idx, c] of this.vertexCircles) {
+      c.fill(idx === i ? '#ef4444' : '#ffffff')
+    }
+    this.ctx.viewport.layerRef.batchDraw()
+  }
+
+  private vertexSelection() {
+    const m = this.session.doc.masks.find((mm) => mm.id === this.handlesMaskId)
+    return { index: this.selectedVertex, count: m?.points.length ?? 0 }
+  }
+
+  get hasSelectedVertex() {
+    return this.selectedVertex !== null
+  }
+
+  // Remove the selected vertex (a polygon needs >= 3 points). Returns false if
+  // nothing was removed so callers can fall back to deleting the annotation.
+  removeSelectedVertex(): boolean {
+    const m = this.session.doc.masks.find((mm) => mm.id === this.handlesMaskId)
+    if (!m || this.selectedVertex === null || m.points.length <= 3) return false
+    this.session.begin()
+    m.points.splice(this.selectedVertex, 1)
+    this.session.end() // onChange re-renders; handles rebuild via syncHandles
+    return true
   }
 
   destroyHandles() {
     this.handlesGroup.destroyChildren()
     this.handlesMaskId = null
     this.handlesNode = null
-    this.lastHandleTap = null
+    this.vertexCircles.clear()
+    this.setSelectedVertex(null)
   }
 
   // Force a rebuild (e.g. after zoom, to keep handles screen-sized).

@@ -47,6 +47,7 @@ const ANNOTATE_HTML = `
     <button id="btn-polygon" title="Polygon (P)" class="tool-btn">Polygon</button>
     <button id="btn-eraser" title="Eraser (E)" class="tool-btn">Eraser</button>
     <button id="btn-delete" title="Delete selection (⌫)" class="tool-btn">Delete</button>
+    <button id="btn-remove-vertex" title="Remove the selected polygon vertex" class="tool-btn" disabled>Rm Vertex</button>
     <button id="undo" title="Undo (⌘Z)">↺</button>
     <button id="redo" title="Redo (⌘⇧Z)">↻</button>
     <button id="preview-btn" title="Prev/Next previews" class="tool-btn">Preview</button>
@@ -120,7 +121,7 @@ const ANNOTATE_HTML = `
       <div class="row"><span class="k">Space + drag</span> pan on desktop</div>
       <h3>Tools</h3>
       <div class="row"><span class="k">Select (V)</span> pick, move, resize or delete annotations; drag a box body or mask to move it</div>
-      <div class="row"><span class="k">Select (V)</span> on a polygon: drag a white dot to move a vertex, drag a black dot on an edge to add one, double-tap a white dot to remove a vertex</div>
+      <div class="row"><span class="k">Select (V)</span> on a polygon: drag a white dot to move a vertex, drag a black dot on an edge to add one, tap a white dot then press <b>Rm Vertex</b> (or tap it again) to remove it</div>
       <div class="row"><span class="k">Box Sel (M)</span> drag a rectangle to select every box/mask inside it, then move/delete/re-class them together</div>
       <div class="row"><span class="k">Box (B)</span> drag corner-to-corner to draw a box</div>
       <div class="row"><span class="k">SAM (S)</span> drag a box around an object to segment it with the SAM server into the active class</div>
@@ -174,6 +175,7 @@ export const annotateView: View = {
     const btnPolygon = container.querySelector<HTMLButtonElement>('#btn-polygon')!
     const btnMarquee = container.querySelector<HTMLButtonElement>('#btn-marquee')!
     const btnDelete = container.querySelector<HTMLButtonElement>('#btn-delete')!
+    const btnRemoveVertex = container.querySelector<HTMLButtonElement>('#btn-remove-vertex')!
     const previewBtn = container.querySelector<HTMLButtonElement>('#preview-btn')!
     const annBtn = container.querySelector<HTMLButtonElement>('#ann-btn')!
     const previewSize = container.querySelector<HTMLInputElement>('#preview-size')!
@@ -594,6 +596,10 @@ export const annotateView: View = {
     undoBtn.addEventListener('click', () => session.undo())
     redoBtn.addEventListener('click', () => session.redo())
     btnDelete.addEventListener('click', () => selectTool.deleteSelected())
+    btnRemoveVertex.addEventListener('click', () => selectTool.removeSelectedVertex())
+    selectTool.onVertexSelect = ({ index, count }) => {
+      btnRemoveVertex.disabled = index === null || count <= 3
+    }
     saveBtn.addEventListener('click', () => session.save())
     scanBtn.addEventListener('click', async () => {
       setStatus('scanning…', 'unsaved')
@@ -842,7 +848,10 @@ export const annotateView: View = {
       else if (k === 'arrowleft') loadAdjacent(-1)
       else if (k === 'arrowright') loadAdjacent(1)
       else if (k === 'escape') setTool('box')
-      else if (k === 'delete' || k === 'backspace') selectTool.deleteSelected()
+      else if (k === 'delete' || k === 'backspace') {
+        if (!selectTool.hasSelectedVertex) selectTool.deleteSelected()
+        else selectTool.removeSelectedVertex()
+      }
       else {
         const c = store.classes.find((c) => c.hotkey === k)
         if (c) setActiveClass(c.id)
