@@ -1,5 +1,5 @@
 import Konva from 'konva'
-import { api } from '../api'
+import { SegmentPrompt, api } from '../api'
 import { CanvasCtx, Pt } from '../canvas/context'
 import { classColor, colorWithAlpha } from '../canvas/serialize'
 import { Session } from '../state/session'
@@ -21,6 +21,7 @@ export class SamBoxTool implements Tool {
     private session: Session,
     private slug: string,
     private onStatus: (text: string) => void,
+    private getModel: () => string | null,
   ) {}
 
   penStart(p: Pt) {
@@ -74,10 +75,10 @@ export class SamBoxTool implements Tool {
     this.busy = true
     this.onStatus('segmenting…')
     try {
-      const res = await api.segmentImage(this.slug, this.session.doc.image_id, {
-        class_id: classId,
-        box,
-      })
+      const model = this.getModel()
+      const prompt: SegmentPrompt = { class_id: classId, box }
+      if (model) prompt.model = model
+      const res = await api.segmentImage(this.slug, this.session.doc.image_id, prompt)
       if (res.masks.length === 0) {
         this.onStatus('no mask returned — try a tighter box')
         return

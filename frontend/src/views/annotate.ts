@@ -99,6 +99,13 @@ const ANNOTATE_HTML = `
         <button id="sam-save">Save URL</button>
       </div>
       <div id="sam-status" class="modal-error"></div>
+      <label for="sam-model">SAM model</label>
+      <div class="actions">
+        <select id="sam-model"></select>
+        <span class="spacer"></span>
+        <button id="sam-load">Load model</button>
+      </div>
+      <div id="sam-model-status" class="modal-error"></div>
       <p class="hint">Draw a box with the SAM tool to segment an object into the active class.</p>
     </div>
     <div id="help">
@@ -182,10 +189,14 @@ export const annotateView: View = {
     const aiStatus = container.querySelector<HTMLElement>('#ai-status')!
     const samUrlInput = container.querySelector<HTMLInputElement>('#sam-url')!
     const samStatus = container.querySelector<HTMLElement>('#sam-status')!
+    const samModelEl = container.querySelector<HTMLSelectElement>('#sam-model')!
+    const samLoadBtn = container.querySelector<HTMLButtonElement>('#sam-load')!
+    const samModelStatus = container.querySelector<HTMLElement>('#sam-model-status')!
     const helpBtn = container.querySelector<HTMLButtonElement>('#help-btn')!
     const helpEl = container.querySelector<HTMLElement>('#help')!
     let yoloUrl: string | null = null
     let samUrl: string | null = null
+    let samModel: string | null = null
 
     const { stage, destroy: destroyStage } = createStage(stageEl)
     const viewport = new Viewport(stage)
@@ -211,6 +222,7 @@ export const annotateView: View = {
     const marqueeTool = new MarqueeTool(ctx, session, selectTool)
     const samTool = new SamBoxTool(ctx, session, slug, (t) =>
       setStatus(t, t.startsWith('segment failed') || t.startsWith('no mask') ? 'error' : 'unsaved'),
+      () => samModel,
     )
     const toolManager = new ToolManager(
       {
@@ -561,10 +573,53 @@ export const annotateView: View = {
       setStatus('preparing zip…', 'unsaved')
       window.location.href = api.downloadDatasetUrl(slug)
     })
-    aiBtn.addEventListener('click', () => {
+    aiBtn.addEventListener('click', async () => {
       aiUrl.value = yoloUrl ?? ''
       samUrlInput.value = samUrl ?? ''
       aiEl.classList.toggle('open')
+      if (aiEl.classList.contains('open')) await refreshSamModels()
+    })
+
+    async function refreshSamModels() {
+      if (!samUrl) {
+        samModelStatus.textContent = 'no SAM server URL set'
+        return
+      }
+      try {
+        const r = await api.getSamModels(slug)
+        samModelEl.innerHTML = r.models
+          .map((m) => `<option value="${m.key}">${m.key}</option>`)
+          .join('')
+        const chosen = samModel ?? r.active?.key ?? null
+        if (chosen) samModelEl.value = chosen
+        samModelStatus.textContent = r.active
+          ? `server active: ${r.active.key}`
+          : 'server: no model loaded yet'
+      } catch (e) {
+        samModelStatus.textContent = `models: ${(e as Error).message}`
+      }
+    }
+
+    samModelEl.addEventListener('change', () => {
+      samModel = samModelEl.value || null
+      samModelStatus.textContent = `will use: ${samModel ?? 'server default'}`
+    })
+
+    samLoadBtn.addEventListener('click', async () => {
+      const m = samModelEl.value
+      if (!m) {
+        samModelStatus.textContent = 'no model selected'
+        return
+      }
+      samModelStatus.textContent = 'loading…'
+      try {
+        const p = await api.updateProject(slug, { sam_model: m })
+        samModel = p.sam_model
+        await api.loadSamModel(slug, m)
+        samModelStatus.textContent = `loaded ${m} on the server`
+      } catch (e) {
+        samModelStatus.textContent = `load failed: ${(e as Error).message}`
+      }
     })
     container.querySelector<HTMLElement>('#ai-close')!.addEventListener('click', () =>
       aiEl.classList.remove('open'),
@@ -791,6 +846,7 @@ export const annotateView: View = {
         titleEl.title = p.slug
         yoloUrl = p.yolo_url
         samUrl = p.sam_url
+        samModel = p.sam_model
       })
       .catch(() => {
         titleEl.textContent = slug

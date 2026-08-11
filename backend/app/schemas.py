@@ -84,6 +84,7 @@ class ProjectUpdate(BaseModel):
     archived: bool | None = None
     yolo_url: str | None = Field(default=None, max_length=500)
     sam_url: str | None = Field(default=None, max_length=500)
+    sam_model: str | None = Field(default=None, max_length=100)
 
 
 class ProjectOut(BaseModel):
@@ -96,5 +97,6 @@ class ProjectOut(BaseModel):
     archived: bool
     yolo_url: str | None = None
     sam_url: str | None = None
+    sam_model: str | None = None
     image_count: int = 0
     annotated_count: int = 0

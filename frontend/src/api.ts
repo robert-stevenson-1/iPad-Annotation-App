@@ -64,6 +64,7 @@ export interface Project {
   archived: boolean
   yolo_url: string | null
   sam_url: string | null
+  sam_model: string | null
   image_count: number
   annotated_count: number
 }
@@ -100,6 +101,17 @@ export interface SegmentPrompt {
   box?: [number, number, number, number]
   points?: [number, number][]
   point_labels?: number[]
+  model?: string
+}
+
+export interface SamModelInfo {
+  key: string
+  id: string
+}
+
+export interface SamModelsResponse {
+  models: SamModelInfo[]
+  active: { key: string; id: string } | null
 }
 
 async function json<T>(res: Response): Promise<T> {
@@ -123,7 +135,7 @@ export const api = {
       body: JSON.stringify(body),
     }).then((r) => json<Project>(r)),
   getProject: (slug: string) => fetch(`/api/projects/${slug}`).then((r) => json<Project>(r)),
-  updateProject: (slug: string, body: { name?: string; archived?: boolean; yolo_url?: string; sam_url?: string }) =>
+  updateProject: (slug: string, body: { name?: string; archived?: boolean; yolo_url?: string; sam_url?: string; sam_model?: string }) =>
     fetch(`/api/projects/${slug}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -182,6 +194,14 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }).then((r) => json<PredictionResult>(r)),
+  getSamModels: (slug: string) =>
+    fetch(`/api/projects/${slug}/segment/models`).then((r) => json<SamModelsResponse>(r)),
+  loadSamModel: (slug: string, model: string) =>
+    fetch(`/api/projects/${slug}/segment/models/load`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model }),
+    }).then((r) => json<{ ok: boolean; active: { key: string; id: string } }>(r)),
   getProgress: (slug: string) =>
     fetch(`/api/projects/${slug}/progress`).then((r) => json<Progress>(r)),
   getAnnotation: (slug: string, imageId: string) =>

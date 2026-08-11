@@ -557,3 +557,81 @@ def test_segment_unreachable(client, monkeypatch):
     r = client.post(f"{P}/segment/{image_id}", json={"class_id": 0, "box": [10, 10, 60, 60]})
     assert r.status_code == 502
     assert "unreachable" in r.json()["detail"]
+
+
+def test_sam_model_roundtrip(client):
+    slug = _create(client, "Sam Model Test")
+    p = client.patch(f"/api/projects/{slug}", json={"sam_model": "base-plus"}).json()
+    assert p["sam_model"] == "base-plus"
+    assert client.get(f"/api/projects/{slug}").json()["sam_model"] == "base-plus"
+
+
+def test_segment_forwards_model(client, monkeypatch):
+    from app.routers import segment as seg_mod
+
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
+    client.patch(f"{P}", json={"sam_url": "http://sam:8002", "sam_model": "small"})
+
+    captured = {}
+
+    def fake_forward(url, data, filename, body):
+        captured["body"] = body
+        return {"width": 512, "height": 512, "masks": []}
+
+    monkeypatch.setattr(seg_mod, "_forward", fake_forward)
+    r = client.post(f"{P}/segment/{image_id}", json={"class_id": 0, "box": [10, 10, 60, 60]})
+    assert r.status_code == 200
+    assert captured["body"].model == "small"
+
+
+def test_segment_upstream_422_surfaces(client, monkeypatch):
+    from app.routers import segment as seg_mod
+
+    image_id = client.get(f"{P}/images").json()[0]["image_id"]
+    client.patch(f"{P}", json={"sam_url": "http://sam:8002"})
+
+    import urllib.error
+
+    def bad_forward(*a):
+        raise urllib.error.HTTPError(
+            "http://sam:8002/segment", 422, "Unknown model", {}, io.BytesIO(b'{"detail":"unknown model"}')
+        )
+
+    monkeypatch.setattr(seg_mod, "_forward", bad_forward)
+    r = client.post(f"{P}/segment/{image_id}", json={"class_id": 0, "box": [10, 10, 60, 60]})
+    assert r.status_code == 422
+    assert "unknown model" in r.json()["detail"]
+
+
+def test_models_proxy(client, monkeypatch):
+    from app.routers import segment as seg_mod
+
+    client.patch(f"{P}", json={"sam_url": "http://sam:8002"})
+    monkeypatch.setattr(
+        seg_mod,
+        "_get_json",
+        lambda url, path: {"models": [{"key": "tiny", "id": "x"}], "active": {"key": "tiny", "id": "x"}},
+    )
+    r = client.get(f"{P}/segment/models")
+    assert r.status_code == 200
+    assert r.json()["active"]["key"] == "tiny"
+
+
+def test_models_load_proxy(client, monkeypatch):
+    from app.routers import segment as seg_mod
+
+    client.patch(f"{P}", json={"sam_url": "http://sam:8002"})
+    monkeypatch.setattr(
+        seg_mod,
+        "_post_json",
+        lambda url, path, payload: {"ok": True, "active": {"key": payload["model"], "id": "x"}},
+    )
+    r = client.post(f"{P}/segment/models/load", json={"model": "small"})
+    assert r.status_code == 200
+    assert r.json()["active"]["key"] == "small"
+
+
+def test_models_proxy_requires_url(client):
+    r = client.get(f"{P}/segment/models")
+    assert r.status_code == 409
+    assert "no SAM server" in r.json()["detail"]

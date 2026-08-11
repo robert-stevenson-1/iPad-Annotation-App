@@ -23,6 +23,11 @@ class SegmentRequest(BaseModel):
     box: list[float] | None = None
     points: list[list[float]] | None = None
     point_labels: list[int] | None = None
+    model: str | None = None  # SAM2 model key on the connected server
+
+
+class ModelLoadRequest(BaseModel):
+    model: str
 
 
 @router.post("/{image_id}")
@@ -49,13 +54,14 @@ def segment(
         raise HTTPException(404, "image file unavailable")
     _validate_prompts(body, rec.width, rec.height)
 
-    url = project.sam_url
-    if not url.startswith(("http://", "https://")):
-        url = f"http://{url}"
+    url = _sam_server_url(project)
+    # per-project model: client-provided wins, otherwise the saved project model
+    if body.model is None:
+        body.model = project.sam_model
     try:
         result = _forward(url, path.read_bytes(), path.name, body)
     except (urllib.error.URLError, TimeoutError) as e:
-        raise HTTPException(502, f"SAM server unreachable: {e}")
+        _raise_upstream(e)
     if not isinstance(result, dict):
         raise HTTPException(502, "malformed response from SAM server")
 
@@ -72,6 +78,62 @@ def segment(
             }
         )
     return {"masks": masks, "unmapped": []}
+
+
+@router.get("/models")
+def list_models(project: Project = Depends(get_project)):
+    url = _sam_server_url(project)
+    try:
+        return _get_json(url, "models")
+    except (urllib.error.URLError, TimeoutError) as e:
+        _raise_upstream(e)
+
+
+@router.post("/models/load")
+def load_model(body: ModelLoadRequest, project: Project = Depends(get_project)):
+    url = _sam_server_url(project)
+    try:
+        return _post_json(url, "models/load", {"model": body.model})
+    except (urllib.error.URLError, TimeoutError) as e:
+        _raise_upstream(e)
+
+
+def _sam_server_url(project: Project) -> str:
+    if not project.sam_url:
+        raise HTTPException(
+            409, "no SAM server configured for this project — set the URL in the Predict dialog"
+        )
+    url = project.sam_url
+    if not url.startswith(("http://", "https://")):
+        url = f"http://{url}"
+    return url
+
+
+def _raise_upstream(e: Exception) -> None:
+    if isinstance(e, urllib.error.HTTPError):
+        try:
+            detail = json.loads(e.read().decode()).get("detail", str(e))
+        except Exception:
+            detail = str(e)
+        raise HTTPException(e.code, f"SAM server: {detail}") from e
+    raise HTTPException(502, f"SAM server unreachable: {e}") from e
+
+
+def _get_json(url: str, path: str) -> dict:
+    req = urllib.request.Request(urljoin(url.rstrip("/") + "/", path), method="GET")
+    with urllib.request.urlopen(req, timeout=SEGMENT_TIMEOUT) as resp:
+        return json.loads(resp.read().decode())
+
+
+def _post_json(url: str, path: str, payload: dict) -> dict:
+    req = urllib.request.Request(
+        urljoin(url.rstrip("/") + "/", path),
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=SEGMENT_TIMEOUT) as resp:
+        return json.loads(resp.read().decode())
 
 
 def _validate_prompts(body: SegmentRequest, W: int, H: int):
@@ -111,6 +173,11 @@ def _forward(url: str, data: bytes, filename: str, body: SegmentRequest) -> dict
                 "Content-Type: application/json\r\n\r\n".encode()
                 + json.dumps(value).encode()
             )
+    if body.model:
+        parts.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\n'.encode()
+            + body.model.encode()
+        )
     body_bytes = b"\r\n".join(parts) + f"\r\n--{boundary}--\r\n".encode()
     req = urllib.request.Request(
         urljoin(url.rstrip("/") + "/", "segment"),

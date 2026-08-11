@@ -35,7 +35,12 @@ def update_project(
     slug: str, body: ProjectUpdate, registry: ProjectRegistry = Depends(get_registry)
 ):
     out = registry.update_project(
-        slug, name=body.name, archived=body.archived, yolo_url=body.yolo_url, sam_url=body.sam_url
+        slug,
+        name=body.name,
+        archived=body.archived,
+        yolo_url=body.yolo_url,
+        sam_url=body.sam_url,
+        sam_model=body.sam_model,
     )
     if out is None:
         raise HTTPException(404, "project not found")
