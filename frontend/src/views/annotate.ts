@@ -116,6 +116,8 @@ const ANNOTATE_HTML = `
       <div class="row"><span class="k">Finger drag</span> pan the image</div>
       <div class="row"><span class="k">Finger pinch</span> zoom</div>
       <div class="row"><span class="k">Finger tap</span> select an annotation (Select tool)</div>
+      <div class="row"><span class="k">Scroll wheel / pinch</span> zoom on desktop</div>
+      <div class="row"><span class="k">Space + drag</span> pan on desktop</div>
       <h3>Tools</h3>
       <div class="row"><span class="k">Select (V)</span> pick, move, resize or delete annotations; drag a box body or mask to move it</div>
       <div class="row"><span class="k">Select (V)</span> on a polygon: drag a white dot to move a vertex, drag a black dot on an edge to add one, double-tap a white dot to remove a vertex</div>
@@ -238,9 +240,28 @@ export const annotateView: View = {
     )
 
     const router = new PointerRouter(stageEl, {
-      penStart: (p, pressure) => toolManager.active.penStart?.(p, pressure),
-      penMove: (p, coalesced, pressures) => toolManager.active.penMove?.(p, coalesced, pressures),
-      penEnd: () => toolManager.active.penEnd?.(),
+      penStart: (p, pressure) => {
+        if (spaceDown) {
+          panStart = p
+          return
+        }
+        toolManager.active.penStart?.(p, pressure)
+      },
+      penMove: (p, coalesced, pressures) => {
+        if (spaceDown && panStart) {
+          viewport.panBy(p.x - panStart.x, p.y - panStart.y)
+          panStart = p
+          return
+        }
+        toolManager.active.penMove?.(p, coalesced, pressures)
+      },
+      penEnd: () => {
+        if (spaceDown && panStart) {
+          panStart = null
+          return
+        }
+        toolManager.active.penEnd?.()
+      },
       touchChange: (touches, change) => viewport.handleTouches(touches, change),
       beforeTouch: (p) => {
         const shape = viewport.layerRef.getIntersection(p)
@@ -254,6 +275,31 @@ export const annotateView: View = {
       },
     })
     viewport.onZoom = () => selectTool.rebuildHandles()
+
+    let spaceDown = false
+    let panStart: { x: number; y: number } | null = null
+    const onSpaceDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !(e.target instanceof HTMLInputElement)) spaceDown = true
+    }
+    const onSpaceUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        spaceDown = false
+        panStart = null
+      }
+    }
+    document.addEventListener('keydown', onSpaceDown)
+    document.addEventListener('keyup', onSpaceUp)
+    // Desktop zoom: wheel (incl. trackpad pinch, which Chrome reports as
+    // ctrl+wheel) zooms around the cursor instead of the whole browser UI.
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const r = stageEl.getBoundingClientRect()
+      viewport.zoomAround(
+        { x: e.clientX - r.left, y: e.clientY - r.top },
+        viewport.group.scaleX() * Math.pow(1.001, -e.deltaY),
+      )
+    }
+    stageEl.addEventListener('wheel', onWheel, { passive: false })
     void router
 
     let tileImage: Konva.Image | null = null
@@ -856,6 +902,9 @@ export const annotateView: View = {
 
     return () => {
       document.removeEventListener('keydown', onKey)
+      document.removeEventListener('keydown', onSpaceDown)
+      document.removeEventListener('keyup', onSpaceUp)
+      stageEl.removeEventListener('wheel', onWheel)
       tileImage?.destroy()
       destroyStage()
     }

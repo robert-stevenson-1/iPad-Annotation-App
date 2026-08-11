@@ -66,6 +66,11 @@ export class Viewport {
     this.layer.batchDraw()
   }
 
+  panBy(dx: number, dy: number) {
+    this.group.position(this.clampPos(this.group.x() + dx, this.group.y() + dy))
+    this.layer.batchDraw()
+  }
+
   handleTouches(touches: TouchPoint[], change: 'add' | 'move' | 'remove') {
     if (touches.length === 1) {
       const t = touches[0]
@@ -74,8 +79,7 @@ export class Viewport {
         const dx = t.x - this.lastPan.x
         const dy = t.y - this.lastPan.y
         this.lastPan = { x: t.x, y: t.y }
-        const pos = this.clampPos(this.group.x() + dx, this.group.y() + dy)
-        this.group.position(pos)
+        this.panBy(dx, dy)
       }
     } else if (touches.length === 2) {
       const dist = Math.hypot(touches[0].x - touches[1].x, touches[0].y - touches[1].y)

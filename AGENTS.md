@@ -89,7 +89,7 @@ In prod the backend serves `frontend/dist/` at `/` with an index.html fallback f
 
 ## Gotchas (all hit in real testing)
 
-- The pointer router treats `mouse` as pen for desktop testing — handle `mouse` in ALL of `penStart`/`penMove`/`penEnd`, not just `pen`. Missing one silently breaks desktop drawing.
+- The pointer router treats `mouse` as pen for desktop testing — handle `mouse` in ALL of `penStart`/`penMove`/`penEnd`, not just `pen`. Missing one silently breaks desktop drawing. Desktop nav lives in the annotate view, not the router: a `wheel` listener on `#stage-container` (passive:false, always `preventDefault` — this also swallows the browser's `ctrl+wheel`/trackpad-pinch page-zoom) zooms around the cursor via `viewport.zoomAround(...)`, and **Space+drag** pans via `viewport.panBy()` — the `penStart`/`penMove`/`penEnd` handlers check a `spaceDown` flag and call `panBy` instead of the active tool. Space was free (not a tool/class hotkey).
 - The tile `Konva.Image` must be `listening: false` AND `moveToBottom()`, or it both covers the annotations visually and blocks hit detection on them.
 - On the custom `PressureRibbon` shape, never call `_sceneFunc()`/`getContext()`/`drawHitFromCache()` manually before it's added to a layer — throws `getLayer() is null`. Just update `_points` and call `this.getLayer()?.batchDraw()`.
 - `SelectTool` hit-test checks `shape.getParent() === ctx.boxesGroup` or `ctx.masksGroup` (NOT `ctx.annotations` — that's the boxes+masks parent). It probes ±12px then falls back to the nearest annotation bbox within 20px (thin boxes are selectable by tapping near them). Single boxes get the Transformer; single masks get a dashed outline; multi-select (from `MarqueeTool`) moves as a group via node drag.
@@ -115,7 +115,7 @@ In prod the backend serves `frontend/dist/` at `/` with an index.html fallback f
 
 ## Milestones
 
-M1–M5 done (skeleton/PWA, box tool, brush+eraser, polygon tool + COCO/YOLO export, progress dashboard + docker-compose). M6 iPad polish. M7 multi-project (project workspaces, upload, SPA router, user-scoped schema scaffolding for future multi-user auth). v1.2.1 polygon vertex editing (drag / insert / delete). v1.3 YOLO predict (yolo-server submodule + per-project URL + prediction import as annotations). **Prototype: SAM2/SAM2.1 segment** (feature/sam2-segmentation-prototype — sam-server sibling repo + per-project `sam_url` + `POST /segment/{image_id}` + SAM box tool importing prompt-driven masks).
+M1–M5 done (skeleton/PWA, box tool, brush+eraser, polygon tool + COCO/YOLO export, progress dashboard + docker-compose). M6 iPad polish. M7 multi-project (project workspaces, upload, SPA router, user-scoped schema scaffolding for future multi-user auth). v1.2.1 polygon vertex editing (drag / insert / delete). v1.3 YOLO predict (yolo-server submodule + per-project URL + prediction import as annotations). v1.4 SAM2/SAM2.1 segment (sam-server sibling repo + per-project `sam_url` + `POST /segment/{image_id}` + SAM box tool importing prompt-driven masks). v1.5 desktop zoom/pan (scroll-wheel zoom at the cursor + Space+drag pan).
 
 ## Labels modal (`frontend/src/ui/labels.ts`)
 
