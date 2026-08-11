@@ -12,6 +12,7 @@ import { BoxTool } from '../tools/box'
 import { EraserTool } from '../tools/eraser'
 import { MarqueeTool } from '../tools/marquee'
 import { PolygonTool } from '../tools/polygon'
+import { SamBoxTool } from '../tools/sam'
 import { SelectTool } from '../tools/select'
 import { ToolManager } from '../tools/tool'
 import { navigate, RouteParams, View } from '../router'
@@ -41,6 +42,7 @@ const ANNOTATE_HTML = `
     <button id="btn-select" title="Select (V)" class="tool-btn">Select</button>
     <button id="btn-marquee" title="Box select (M)" class="tool-btn">Box Sel</button>
     <button id="btn-box" title="Box (B)" class="tool-btn active">Box</button>
+    <button id="btn-sam" title="SAM box (draw a box to segment with the active class)" class="tool-btn">SAM</button>
     <button id="btn-brush" title="Brush (D)" class="tool-btn">Brush</button>
     <button id="btn-polygon" title="Polygon (P)" class="tool-btn">Polygon</button>
     <button id="btn-eraser" title="Eraser (E)" class="tool-btn">Eraser</button>
@@ -82,8 +84,8 @@ const ANNOTATE_HTML = `
     </div>
     <div id="ai" class="modal">
       <button class="close" id="ai-close">✕</button>
-      <h2>YOLO Predict</h2>
-      <label for="ai-url">Inference server URL</label>
+      <h2>AI Servers</h2>
+      <label for="ai-url">YOLO server URL</label>
       <input type="text" id="ai-url" placeholder="http://192.168.1.5:8001" spellcheck="false" autocomplete="off">
       <div class="actions">
         <button id="ai-save">Save URL</button>
@@ -91,6 +93,20 @@ const ANNOTATE_HTML = `
         <button id="ai-predict" class="primary">Predict</button>
       </div>
       <div id="ai-status" class="modal-error"></div>
+      <label for="sam-url">SAM server URL</label>
+      <input type="text" id="sam-url" placeholder="http://192.168.1.5:8002" spellcheck="false" autocomplete="off">
+      <div class="actions">
+        <button id="sam-save">Save URL</button>
+      </div>
+      <div id="sam-status" class="modal-error"></div>
+      <label for="sam-model">SAM model</label>
+      <div class="actions">
+        <select id="sam-model"></select>
+        <span class="spacer"></span>
+        <button id="sam-load">Load model</button>
+      </div>
+      <div id="sam-model-status" class="modal-error"></div>
+      <p class="hint">Draw a box with the SAM tool to segment an object into the active class.</p>
     </div>
     <div id="help">
       <button class="close" id="help-close">✕</button>
@@ -105,6 +121,7 @@ const ANNOTATE_HTML = `
       <div class="row"><span class="k">Select (V)</span> on a polygon: drag a white dot to move a vertex, drag a black dot on an edge to add one, double-tap a white dot to remove a vertex</div>
       <div class="row"><span class="k">Box Sel (M)</span> drag a rectangle to select every box/mask inside it, then move/delete/re-class them together</div>
       <div class="row"><span class="k">Box (B)</span> drag corner-to-corner to draw a box</div>
+      <div class="row"><span class="k">SAM (S)</span> drag a box around an object to segment it with the SAM server into the active class</div>
       <div class="row"><span class="k">Brush (D)</span> pressure-sensitive freehand stroke</div>
       <div class="row"><span class="k">Polygon (P)</span> tap vertices, double-tap or tap near the first vertex to close</div>
       <div class="row"><span class="k">Eraser (E)</span> scrub to thin brush strokes, or delete a whole box/polygon it touches</div>
@@ -119,7 +136,7 @@ const ANNOTATE_HTML = `
       <div class="row"><span class="k">Scan</span> look for new images in the project's tiles folder</div>
       <div class="row"><span class="k">Export</span> write COCO + YOLO datasets to the project's exports dir</div>
       <div class="row"><span class="k">Download</span> download the COCO + YOLO dataset as a single zip</div>
-      <div class="row"><span class="k">AI</span> set the YOLO inference server URL, then run predictions on the current image — results are added as normal annotations you can edit or delete</div>
+      <div class="row"><span class="k">AI</span> set the YOLO and SAM server URLs; YOLO predicts the whole image, SAM segments whatever box you draw with the SAM tool — results are added as normal annotations you can edit or delete</div>
       <div class="row"><span class="k">Stats</span> annotation counts per class</div>
       <div class="row"><span class="k">Labels</span> add, remove, rename, recolor or drag-to-reorder labels</div>
       <div class="row"><span class="k">Preview / Ann</span> show prev/next image thumbnails, optionally with their annotations overlaid</div>
@@ -149,6 +166,7 @@ export const annotateView: View = {
     const redoBtn = container.querySelector<HTMLButtonElement>('#redo')!
     const btnSelect = container.querySelector<HTMLButtonElement>('#btn-select')!
     const btnBox = container.querySelector<HTMLButtonElement>('#btn-box')!
+    const btnSam = container.querySelector<HTMLButtonElement>('#btn-sam')!
     const btnBrush = container.querySelector<HTMLButtonElement>('#btn-brush')!
     const btnEraser = container.querySelector<HTMLButtonElement>('#btn-eraser')!
     const btnPolygon = container.querySelector<HTMLButtonElement>('#btn-polygon')!
@@ -169,9 +187,16 @@ export const annotateView: View = {
     const aiEl = container.querySelector<HTMLElement>('#ai')!
     const aiUrl = container.querySelector<HTMLInputElement>('#ai-url')!
     const aiStatus = container.querySelector<HTMLElement>('#ai-status')!
+    const samUrlInput = container.querySelector<HTMLInputElement>('#sam-url')!
+    const samStatus = container.querySelector<HTMLElement>('#sam-status')!
+    const samModelEl = container.querySelector<HTMLSelectElement>('#sam-model')!
+    const samLoadBtn = container.querySelector<HTMLButtonElement>('#sam-load')!
+    const samModelStatus = container.querySelector<HTMLElement>('#sam-model-status')!
     const helpBtn = container.querySelector<HTMLButtonElement>('#help-btn')!
     const helpEl = container.querySelector<HTMLElement>('#help')!
     let yoloUrl: string | null = null
+    let samUrl: string | null = null
+    let samModel: string | null = null
 
     const { stage, destroy: destroyStage } = createStage(stageEl)
     const viewport = new Viewport(stage)
@@ -195,8 +220,20 @@ export const annotateView: View = {
     const eraserTool = new EraserTool(ctx, session)
     const polygonTool = new PolygonTool(ctx, session)
     const marqueeTool = new MarqueeTool(ctx, session, selectTool)
+    const samTool = new SamBoxTool(ctx, session, slug, (t) =>
+      setStatus(t, t.startsWith('segment failed') || t.startsWith('no mask') ? 'error' : 'unsaved'),
+      () => samModel,
+    )
     const toolManager = new ToolManager(
-      { select: selectTool, box: boxTool, brush: brushTool, eraser: eraserTool, polygon: polygonTool, marquee: marqueeTool },
+      {
+        select: selectTool,
+        box: boxTool,
+        sam: samTool,
+        brush: brushTool,
+        eraser: eraserTool,
+        polygon: polygonTool,
+        marquee: marqueeTool,
+      },
       'box',
     )
 
@@ -486,6 +523,7 @@ export const annotateView: View = {
       toolManager.set(name)
       btnSelect.classList.toggle('active', name === 'select')
       btnBox.classList.toggle('active', name === 'box')
+      btnSam.classList.toggle('active', name === 'sam')
       btnBrush.classList.toggle('active', name === 'brush')
       btnEraser.classList.toggle('active', name === 'eraser')
       btnPolygon.classList.toggle('active', name === 'polygon')
@@ -500,6 +538,7 @@ export const annotateView: View = {
 
     btnSelect.addEventListener('click', () => setTool('select'))
     btnBox.addEventListener('click', () => setTool('box'))
+    btnSam.addEventListener('click', () => setTool('sam'))
     btnBrush.addEventListener('click', () => setTool('brush'))
     btnEraser.addEventListener('click', () => setTool('eraser'))
     btnPolygon.addEventListener('click', () => setTool('polygon'))
@@ -534,13 +573,68 @@ export const annotateView: View = {
       setStatus('preparing zip…', 'unsaved')
       window.location.href = api.downloadDatasetUrl(slug)
     })
-    aiBtn.addEventListener('click', () => {
+    aiBtn.addEventListener('click', async () => {
       aiUrl.value = yoloUrl ?? ''
+      samUrlInput.value = samUrl ?? ''
       aiEl.classList.toggle('open')
+      if (aiEl.classList.contains('open')) await refreshSamModels()
+    })
+
+    async function refreshSamModels() {
+      if (!samUrl) {
+        samModelStatus.textContent = 'no SAM server URL set'
+        return
+      }
+      try {
+        const r = await api.getSamModels(slug)
+        samModelEl.innerHTML = r.models
+          .map((m) => `<option value="${m.key}">${m.key}</option>`)
+          .join('')
+        const chosen = samModel ?? r.active?.key ?? null
+        if (chosen) samModelEl.value = chosen
+        samModelStatus.textContent = r.active
+          ? `server active: ${r.active.key}`
+          : 'server: no model loaded yet'
+      } catch (e) {
+        samModelStatus.textContent = `models: ${(e as Error).message}`
+      }
+    }
+
+    samModelEl.addEventListener('change', () => {
+      samModel = samModelEl.value || null
+      samModelStatus.textContent = `will use: ${samModel ?? 'server default'}`
+    })
+
+    samLoadBtn.addEventListener('click', async () => {
+      const m = samModelEl.value
+      if (!m) {
+        samModelStatus.textContent = 'no model selected'
+        return
+      }
+      samModelStatus.textContent = 'loading…'
+      try {
+        const p = await api.updateProject(slug, { sam_model: m })
+        samModel = p.sam_model
+        await api.loadSamModel(slug, m)
+        samModelStatus.textContent = `loaded ${m} on the server`
+      } catch (e) {
+        samModelStatus.textContent = `load failed: ${(e as Error).message}`
+      }
     })
     container.querySelector<HTMLElement>('#ai-close')!.addEventListener('click', () =>
       aiEl.classList.remove('open'),
     )
+    container.querySelector<HTMLElement>('#sam-save')!.addEventListener('click', async () => {
+      const url = samUrlInput.value.trim()
+      samStatus.textContent = 'saving…'
+      try {
+        const p = await api.updateProject(slug, { sam_url: url })
+        samUrl = p.sam_url
+        samStatus.textContent = samUrl ? 'URL saved' : 'saved (no server set)'
+      } catch (e) {
+        samStatus.textContent = `save failed: ${(e as Error).message}`
+      }
+    })
     container.querySelector<HTMLElement>('#ai-save')!.addEventListener('click', async () => {
       const url = aiUrl.value.trim()
       aiStatus.textContent = 'saving…'
@@ -694,6 +788,7 @@ export const annotateView: View = {
       }
       if (k === 'v') setTool('select')
       else if (k === 'b') setTool('box')
+      else if (k === 's') setTool('sam')
       else if (k === 'd') setTool('brush')
       else if (k === 'e') setTool('eraser')
       else if (k === 'p') setTool('polygon')
@@ -750,6 +845,8 @@ export const annotateView: View = {
         titleEl.textContent = p.name
         titleEl.title = p.slug
         yoloUrl = p.yolo_url
+        samUrl = p.sam_url
+        samModel = p.sam_model
       })
       .catch(() => {
         titleEl.textContent = slug

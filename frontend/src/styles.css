@@ -132,11 +132,13 @@ header .back:hover { color: #e5e7eb; }
 .modal h2 { margin: 0 0 12px; font-size: 18px; }
 .modal .close { float: right; background: none; border: 0; color: #9ca3af; font-size: 16px; cursor: pointer; }
 .modal .actions { display: flex; gap: 8px; margin-top: 12px; }
+.modal .actions select { flex: 1; min-width: 0; }
 .modal .actions #labels-save, .modal .actions .primary { background: #2563eb; }
 .modal .actions .danger { background: #7f1d1d; }
 .modal label { display: block; font-size: 13px; color: #d1d5db; margin: 10px 0 4px; }
 .modal input[type="text"] { width: 100%; }
 .modal-error { color: #f87171; font-size: 13px; margin-top: 8px; min-height: 16px; }
+.modal .hint { font-size: 12px; color: #6b7280; margin-top: 10px; }
 .modal form { display: contents; }
 
 /* ---- annotator view ---- */

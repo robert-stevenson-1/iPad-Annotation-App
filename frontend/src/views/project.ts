@@ -89,7 +89,7 @@ export const projectView: View = {
     const classesCard = container.querySelector<HTMLElement>('#classes-card')!
     const settingsEl = container.querySelector<HTMLElement>('#settings')!
 
-    let project: Project = { id: 0, slug, name: slug, owner: '', role: '', created: '', archived: false, yolo_url: null, image_count: 0, annotated_count: 0 }
+    let project: Project = { id: 0, slug, name: slug, owner: '', role: '', created: '', archived: false, yolo_url: null, sam_url: null, sam_model: null, image_count: 0, annotated_count: 0 }
     let selecting = false
     const selected = new Set<string>()
     let gridImages: ImageRecord[] = []
