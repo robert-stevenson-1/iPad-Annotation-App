@@ -66,11 +66,13 @@ export class SamBoxTool implements Tool {
     if (w < 4 || h < 4) return
 
     const classId = this.ctx.store.activeClassId
+    const W = this.session.doc.width || this.ctx.viewport.imageW
+    const H = this.session.doc.height || this.ctx.viewport.imageH
     const box: [number, number, number, number] = [
-      Math.round(x),
-      Math.round(y),
-      Math.round(x + w),
-      Math.round(y + h),
+      Math.round(Math.max(0, Math.min(x, W))),
+      Math.round(Math.max(0, Math.min(y, H))),
+      Math.round(Math.max(0, Math.min(x + w, W))),
+      Math.round(Math.max(0, Math.min(y + h, H))),
     ]
     this.busy = true
     this.onStatus('segmenting…')

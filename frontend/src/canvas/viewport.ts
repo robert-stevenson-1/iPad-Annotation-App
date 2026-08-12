@@ -11,8 +11,8 @@ export class Viewport {
   annotations: Konva.Group
   ui: Konva.Group
   private layer: Konva.Layer
-  private imageW = 0
-  private imageH = 0
+  imageW = 0
+  imageH = 0
   private lastPan?: { x: number; y: number }
   private gesture?: { prevDist: number; prevMid: { x: number; y: number } }
   private minScale = 0.05
