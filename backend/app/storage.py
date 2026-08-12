@@ -189,8 +189,13 @@ class Storage:
 
     def _dimensions(self, p: Path) -> tuple[int, int]:
         try:
-            with Image.open(p) as im:
-                return im.size
+            old = Image.MAX_IMAGE_PIXELS
+            Image.MAX_IMAGE_PIXELS = None
+            try:
+                with Image.open(p) as im:
+                    return im.size
+            finally:
+                Image.MAX_IMAGE_PIXELS = old
         except Exception:
             return 0, 0
 
@@ -247,9 +252,14 @@ class Storage:
         src = self.file_path(image_id)
         if src is None:
             return None
-        with Image.open(src) as im:
-            rgb = im.convert("RGB")
-            rgb.save(out, format="PNG")
+        old = Image.MAX_IMAGE_PIXELS
+        Image.MAX_IMAGE_PIXELS = None
+        try:
+            with Image.open(src) as im:
+                rgb = im.convert("RGB")
+                rgb.save(out, format="PNG")
+        finally:
+            Image.MAX_IMAGE_PIXELS = old
         return out
 
     # ---- annotations ----
